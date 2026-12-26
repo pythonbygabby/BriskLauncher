@@ -8,9 +8,12 @@
  * this layer.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { DISCLAIMER, LICENSE_URL, PROJECT_URL } from "./brand";
 import type {
+  Account,
   AppInfo,
+  DeviceCodePrompt,
   NewProfileInput,
   Profile,
   UpdateProfileInput,
@@ -320,4 +323,65 @@ export async function openExternal(url: string): Promise<void> {
     return;
   }
   return invoke<void>("open_external", { url });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Official Microsoft account (Phase 2)                                      */
+/* -------------------------------------------------------------------------- */
+
+const MOCK_SIGNED_OUT: Account = {
+  signedIn: false,
+  username: null,
+  uuid: null,
+  skinUrl: null,
+  ownershipVerified: false,
+};
+
+/**
+ * Current account state. When a Microsoft refresh token is stored in Windows
+ * Credential Manager, Rust silently refreshes the Minecraft session here.
+ */
+export async function getAccount(): Promise<Account> {
+  if (!isTauriRuntime()) return { ...MOCK_SIGNED_OUT };
+  return invoke<Account>("get_account");
+}
+
+/**
+ * Start official Microsoft OAuth 2.0 sign-in (Authorization Code + PKCE in the
+ * system browser, device-code fallback). Resolves once the Xbox Live → XSTS →
+ * Minecraft chain and ownership check succeed.
+ */
+export async function signIn(): Promise<Account> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Microsoft sign-in is only available in the Brisk Launcher desktop app.",
+    );
+  }
+  return invoke<Account>("sign_in");
+}
+
+/** Forget the in-memory session and delete the refresh token from Windows Credential Manager. */
+export async function signOut(): Promise<Account> {
+  if (!isTauriRuntime()) return { ...MOCK_SIGNED_OUT };
+  return invoke<Account>("sign_out");
+}
+
+/**
+ * Subscribe to device-code prompts emitted when sign-in falls back to the
+ * device-code flow. The handler receives `null` when the prompt is cleared.
+ */
+export function onDeviceCode(
+  handler: (prompt: DeviceCodePrompt | null) => void,
+): () => void {
+  if (!isTauriRuntime()) return () => {};
+  const unlistenPrompt = listen<DeviceCodePrompt>("auth://device-code", (event) => {
+    handler(event.payload);
+  });
+  const unlistenClear = listen("auth://device-code-cleared", () => {
+    handler(null);
+  });
+  return () => {
+    void unlistenPrompt.then((dispose) => dispose());
+    void unlistenClear.then((dispose) => dispose());
+  };
 }

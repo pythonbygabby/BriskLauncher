@@ -95,8 +95,8 @@ See [`SPEC.md`](./SPEC.md) for the full architecture, API references, build phas
 
 - [x] Specification & architecture
 - [x] Phase 0 — Brand & legal baseline + toolchain
-- [x] Phase 1 — Tauri scaffold, UI shell & profile manager
-- [ ] Phase 2 — Official Microsoft account system (Rust)
+- [x] Phase 1 - Tauri scaffold, UI shell & profile manager
+- [x] Phase 2 - Official Microsoft account system (Rust)
 - [ ] Phase 3 — Minecraft engine, server manager & Solo sessions
 - [ ] Phase 4 — Cross-play bridge (Geyser, Floodgate, MCXboxBroadcast)
 - [ ] Phase 5 — Modrinth browser & smart mod router
@@ -137,6 +137,18 @@ npm run tauri build
 ```
 
 > Verified on Windows 11 with Rust 1.101, Node 22, and Visual Studio 2022 Build Tools (MSVC v143 + Windows 11 SDK). `npm run build` and the Rust backend tests (`cargo test` inside `src-tauri/`) cover what exists so far; the interface falls back to a browser-preview mock when opened outside Tauri.
+
+### Microsoft sign-in setup (developers)
+
+Brisk Launcher signs in with its own public-client Azure Entra application. Sign-in stays disabled until an Application (client) ID is configured:
+
+1. In the Azure portal, open **Microsoft Entra ID → App registrations → New registration**.
+2. Under **Supported account types**, choose **Personal Microsoft accounts only**.
+3. Under **Redirect URI**, choose **Public client/native (mobile & desktop)** and enter `http://localhost`.
+4. Leave **Allow public client flows** enabled (default for this platform) and do not create a client secret.
+5. Copy the **Application (client) ID** into `MS_CLIENT_ID` in `src-tauri/src/constants.rs`.
+
+The client ID is a public identifier, not a secret. Brisk Launcher uses Authorization Code + PKCE in the system browser with a loopback listener on `127.0.0.1`, and falls back to the Microsoft device-code flow when no browser can be opened. Refresh tokens are stored per Windows user in Windows Credential Manager; access tokens stay in memory only.
 
 ## Authentication & privacy
 
@@ -201,7 +213,7 @@ Brisk Launcher is released under the [MIT License](./LICENSE).
 Brisk Launcher stands on the work of these projects:
 
 - [Tauri](https://tauri.app/) — native app shell
-- [Rust](https://www.rust-lang.org/) and its ecosystem (`tokio`, `reqwest`, `serde`, `keyring`, `oauth2`) — backend engine
+- [Rust](https://www.rust-lang.org/) and its ecosystem (`tokio`, `reqwest`, `serde`, `keyring`, `zeroize`) - backend engine
 - [React](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/) + [Vite](https://vite.dev/) — interface
 - [Fabric](https://fabricmc.net/) — mod loader and server launcher
 - [GeyserMC](https://geysermc.org/) — Geyser and Floodgate, the Java ↔ Bedrock bridge

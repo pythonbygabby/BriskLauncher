@@ -1,4 +1,4 @@
-import type { ViewId } from "../lib/types";
+import type { Account, ViewId } from "../lib/types";
 import { Icon } from "./Icons";
 
 interface SidebarProps {
@@ -6,6 +6,7 @@ interface SidebarProps {
   onSelect: (view: ViewId) => void;
   version: string;
   worldCount: number;
+  account: Account | null;
 }
 
 interface NavItem {
@@ -26,7 +27,20 @@ const SYSTEM_ITEMS: NavItem[] = [
   { id: "about", label: "About", icon: "i-about" },
 ];
 
-export function Sidebar({ active, onSelect, version, worldCount }: SidebarProps) {
+export function Sidebar({
+  active,
+  onSelect,
+  version,
+  worldCount,
+  account,
+}: SidebarProps) {
+  const signedIn =
+    account?.signedIn === true &&
+    account.ownershipVerified &&
+    !!account.username;
+  const username = signedIn ? account.username ?? "" : "";
+  const initials = username.slice(0, 2).toUpperCase() || "?";
+
   const renderItem = (item: NavItem) => {
     const isActive = active === item.id;
     return (
@@ -41,7 +55,9 @@ export function Sidebar({ active, onSelect, version, worldCount }: SidebarProps)
           <Icon id={item.icon} />
         </span>
         <span>{item.label}</span>
-        {item.id === "worlds" && worldCount > 0 && <span className="nav-badge">{worldCount}</span>}
+        {item.id === "worlds" && worldCount > 0 && (
+          <span className="nav-badge">{worldCount}</span>
+        )}
       </button>
     );
   };
@@ -66,19 +82,22 @@ export function Sidebar({ active, onSelect, version, worldCount }: SidebarProps)
         title="Account settings"
         onClick={() => onSelect("account")}
       >
-        <span className="avatar avatar-empty" aria-hidden="true">
-          <Icon id="i-account" size={15} />
+        <span className={`avatar${signedIn ? "" : " avatar-empty"}`} aria-hidden="true">
+          {signedIn ? initials : <Icon id="i-account" size={15} />}
         </span>
         <span className="side-account-text">
-          <span className="acc-name">Not signed in</span>
+          <span className="acc-name">{signedIn ? username : "Not signed in"}</span>
           <span className="acc-sub">
-            <span className="acc-dot" aria-hidden="true" />
-            Microsoft · Phase 2
+            <span
+              className={`acc-dot${signedIn ? "" : " off"}`}
+              aria-hidden="true"
+            />
+            {signedIn ? "Minecraft · Verified" : "Microsoft account"}
           </span>
         </span>
       </button>
       <div className="side-version">
-        <span>v{version} · Phase 1</span>
+        <span>v{version} · Phase 2</span>
         <span>MIT</span>
       </div>
     </aside>

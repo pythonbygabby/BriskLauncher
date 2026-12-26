@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfileModal } from "../components/ProfileModal";
 import {
@@ -15,6 +15,8 @@ interface WorldsViewProps {
   loading: boolean;
   error: string | null;
   info: AppInfo | null;
+  /** Incremented by Home's "Create your first world" action to open the create dialog. */
+  createSignal: number;
   onRefresh: () => Promise<void>;
 }
 
@@ -42,12 +44,17 @@ export function WorldsView({
   loading,
   error,
   info,
+  createSignal,
   onRefresh,
 }: WorldsViewProps) {
   const [modal, setModal] = useState<ModalState>(null);
   const [deleting, setDeleting] = useState<Profile | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (createSignal > 0) setModal({ mode: "create" });
+  }, [createSignal]);
 
   const coverFor = (profileName: string) =>
     covers.find((c) => c.profile === profileName) ?? null;
@@ -92,7 +99,12 @@ export function WorldsView({
           snapshots.
         </span>
         <div className="page-actions">
-          <button className="btn sm" type="button">
+          <button
+            className="btn sm"
+            type="button"
+            disabled
+            title="Importing existing worlds arrives in a later phase"
+          >
             Import world
           </button>
           <button

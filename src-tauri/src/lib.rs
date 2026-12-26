@@ -12,6 +12,8 @@ use std::path::PathBuf;
 pub struct AppState {
     /// Root folder holding `profiles/`, `runtimes/`, `tools/` (spec §3).
     pub data_root: PathBuf,
+    /// In-memory account session + Windows Credential Manager refresh token.
+    pub auth: core::auth::AuthState,
 }
 
 /// Decide where the portable `data/` folder lives.
@@ -52,10 +54,16 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState { data_root })
+        .manage(AppState {
+            data_root,
+            auth: core::auth::AuthState::new(),
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
             commands::app::open_external,
+            commands::auth::get_account,
+            commands::auth::sign_in,
+            commands::auth::sign_out,
             commands::profiles::list_profiles,
             commands::profiles::create_profile,
             commands::profiles::update_profile,

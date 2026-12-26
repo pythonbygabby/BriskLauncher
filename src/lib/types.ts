@@ -50,4 +50,20 @@ export interface AppInfo {
   ramDefaultGb: number;
 }
 
+/** Non-sensitive account view returned by Rust. Tokens never cross the IPC boundary. */
+export interface Account {
+  signedIn: boolean;
+  username: string | null;
+  uuid: string | null;
+  skinUrl: string | null;
+  ownershipVerified: boolean;
+}
+
+/** Prompt shown when Microsoft sign-in falls back to the device-code flow. */
+export interface DeviceCodePrompt {
+  userCode: string;
+  verificationUri: string;
+  message: string;
+}
+
 export type ViewId = "home" | "worlds" | "mods" | "console" | "account" | "about";

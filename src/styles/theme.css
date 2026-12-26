@@ -498,6 +498,10 @@ svg {
   flex: 0 0 4px;
 }
 
+.acc-dot.off {
+  background: var(--text-4);
+}
+
 .side-version {
   margin-top: 10px;
   padding: 0 9px;
@@ -804,8 +808,39 @@ svg {
 
 .launch-actions {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.launch-buttons {
+  display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.launch-gate {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--orange);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur) var(--ease);
+}
+
+.launch-gate:hover:not(:disabled) {
+  color: var(--orange-hi);
+  text-decoration: underline;
+}
+
+.launch-gate:disabled {
+  color: var(--text-3);
+  cursor: default;
 }
 
 .btn-play {
@@ -935,6 +970,11 @@ svg {
   cursor: pointer;
 }
 
+.ram-slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .ram-slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
@@ -975,6 +1015,10 @@ svg {
   align-items: center;
   gap: 5px;
   white-space: nowrap;
+}
+
+.ram-status .stat.ram-error {
+  color: var(--orange);
 }
 
 .ram-status .stat.teal {
@@ -1783,6 +1827,69 @@ svg {
   font-size: 11px;
   line-height: 1.65;
   color: var(--text-3);
+}
+
+.mono-inline {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  user-select: text;
+}
+
+.device-code {
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 14px 18px;
+  border-color: rgba(32, 224, 208, 0.26);
+}
+
+.device-code-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.device-kicker {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.device-copy {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+  user-select: text;
+}
+
+.device-code-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.device-code-label {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.device-code-value {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", monospace;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--text);
+  user-select: all;
 }
 
 /* ---- About ---- */
