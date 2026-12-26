@@ -1,27 +1,22 @@
-# ---- Python ----
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.eggs/
-build/
+# ---- Frontend (Node / Vite / React) ----
+node_modules/
 dist/
-*.spec
+.vite/
+*.tsbuildinfo
 
-# ---- Virtual environments ----
-.venv/
-venv/
-env/
+# ---- Rust / Tauri ----
+target/
+src-tauri/gen/
+*.pdb
 
-# ---- Tooling caches ----
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
+# ---- IDE / OS ----
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
 
 # ---- Brisk Launcher user data (never commit) ----
-# Worlds, downloaded runtimes, and any local lockfiles stay on the user's PC.
+# Worlds, downloaded runtimes, and local lockfiles stay on the user's PC.
 data/runtimes/
 data/profiles/
 data/*.lock

@@ -27,14 +27,16 @@ Every contribution must respect the project's legal and authentication policy:
 
 ## Development environment (target)
 
-The project targets Windows 10/11 and Python 3.11+. Once Phase 1 lands, setup will be:
+The project targets Windows 10/11 and is built with **Rust (stable, MSVC toolchain) + Tauri 2**, with a **React + TypeScript + Vite** interface. Prerequisites are listed in the [Tauri Windows guide](https://tauri.app/start/prerequisites/); you also need Node.js 20+.
+
+Once Phase 1 lands, setup will be:
 
 ```bat
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python main.py
+npm install
+npm run tauri dev
 ```
+
+Production builds use `npm run tauri build`. Rust code lives in `src-tauri/src/`, frontend code in `src/` (see `SPEC.md` §3). Business logic in `src-tauri/src/core/` should stay free of Tauri types so it can be unit-tested with `cargo test`.
 
 ## Questions
 

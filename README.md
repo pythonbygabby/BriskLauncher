@@ -9,7 +9,7 @@ for Java, mobile, and console players — no server rental, no port-forwarding, 
 
 [![Status](https://img.shields.io/badge/status-pre--release-orange)](#project-status)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)](#requirements)
-[![Stack](https://img.shields.io/badge/stack-Python%203.11%2B%20%7C%20Fabric-3776AB)](#how-it-works)
+[![Stack](https://img.shields.io/badge/stack-Rust%20%7C%20Tauri%202%20%7C%20React-000000)](#how-it-works)
 [![Auth](https://img.shields.io/badge/auth-Microsoft%20OAuth%202.0-0078D4)](#authentication--privacy)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
@@ -23,12 +23,13 @@ for Java, mobile, and console players — no server rental, no port-forwarding, 
 
 Minecraft is at its best when everyone is in the same world. In practice, that's the hardest part to set up: someone has to rent a server, someone has to port-forward, and someone spends the first hour troubleshooting why the console players can't join.
 
-**Brisk Launcher removes that whole conversation.** You save a world as a Profile, click **Start Session**, and Brisk Launcher:
+**Brisk Launcher removes that whole conversation.** You save a world as a Profile, then choose how you want to play:
 
-1. Spins up an isolated Fabric server for that world on your PC (nothing runs in the cloud).
-2. Opens a secure internet tunnel so friends outside your network can join — no router setup.
-3. Brings your Java client straight into the world.
-4. Lets Xbox, PlayStation, Switch, and mobile friends join through their Friends list or a simple IP:Port.
+- **Play Solo** — one click boots your world and drops you in. No tunnel, no invites, nobody else can join. Just you, your mods, and your world.
+- **Go Online** — already playing solo and friends want in? One click opens the tunnel and cross-play bridge without restarting the world.
+- **Start Online** — the one-click version for when everyone's already waiting.
+
+Behind the scenes, Brisk Launcher spins up an isolated Fabric server for that world on your PC (nothing runs in the cloud), opens a secure internet tunnel when you go online, brings your Java client straight into the world, and lets Xbox, PlayStation, Switch, and mobile friends join through their Friends list or a simple IP:Port.
 
 Click **Stop Session** when you're done. The server saves cleanly, the tunnel closes, and your world sits safely on your own drive until next time.
 
@@ -45,6 +46,7 @@ Click **Stop Session** when you're done. The server saves cleanly, the tunnel cl
 
 ## Features
 
+- **Play Solo or Go Online — same world** — every session uses the Profile's own local server, so playing alone tonight and inviting friends tomorrow happens in one save. Go Online mid-session without restarting the world.
 - **Isolated World Profiles** — every world keeps its own saves, server config, Minecraft version, Fabric loader, RAM allocation, and mods in `data/profiles/<name>/`. Multiple worlds never collide.
 - **One-click cross-play** — automatic setup of Geyser-Fabric and Floodgate-Fabric, plus MCXboxBroadcast so console and mobile friends can join from their Friends lists.
 - **Zero port-forwarding** — bundled playit.gg agent with one-click **Copy Java Address** and **Copy Bedrock IP:Port** buttons.
@@ -52,6 +54,9 @@ Click **Stop Session** when you're done. The server saves cleanly, the tunnel cl
 - **Cross-Play Safe Mode (on by default)** — flags mods that would break Bedrock/console players, routes server-side mods to the server and client-only mods (like Sodium or Iris) to your host client.
 - **Graceful saves** — closing Minecraft or stopping a session tells the server to save and shut down cleanly; a crash-recovery check cleans up stale processes on next launch.
 - **Official Microsoft sign-in only** — no passwords stored, no offline-mode shortcuts.
+- **Smooth and lightweight** — a native Rust backend with a modern Tauri/React interface: instant startup, small footprint, no bundled Python runtime.
+
+Solo sessions never open a tunnel, so when you're chilling alone, nobody can reach your world.
 
 ## How it works
 
@@ -80,20 +85,22 @@ Click **Stop Session** when you're done. The server saves cleanly, the tunnel cl
 | iOS / Android | IP:Port or Xbox Friends list | **Copy Bedrock IP & Port** |
 | Xbox / PlayStation / Switch | Your linked Xbox profile appears in their Friends list | — |
 
-See [`SPEC.md`](./SPEC.md) for the full architecture, API references, and build phases.
+> The playit.gg tunnels only run while you are **Online**. In **Solo** everything stays on your machine — no tunnel, no invites, no public exposure.
+
+See [`SPEC.md`](./SPEC.md) for the full architecture, API references, build phases, and session-mode rules.
 
 ## Project status
 
 **Pre-release.** The engineering specification (v2.0, brand-protected revision) is complete; implementation follows the roadmap in [`SPEC.md`](./SPEC.md):
 
 - [x] Specification & architecture
-- [ ] Phase 0 — Brand & legal baseline
-- [ ] Phase 1 — UI shell & profile manager
-- [ ] Phase 2 — Official Microsoft account system
-- [ ] Phase 3 — Fabric runtime & session lifecycle
+- [ ] Phase 0 — Brand & legal baseline + toolchain
+- [ ] Phase 1 — Tauri scaffold, UI shell & profile manager
+- [ ] Phase 2 — Official Microsoft account system (Rust)
+- [ ] Phase 3 — Minecraft engine, server manager & Solo sessions
 - [ ] Phase 4 — Cross-play bridge (Geyser, Floodgate, MCXboxBroadcast)
 - [ ] Phase 5 — Modrinth browser & smart mod router
-- [ ] Phase 6 — Tunneling & `.exe` packaging
+- [ ] Phase 6 — Tunneling, Go Online & `.exe` packaging
 
 No public `.exe` is available yet. Watch this repository or the Releases page for the first build.
 
@@ -104,7 +111,7 @@ No public `.exe` is available yet. Watch this repository or the Releases page fo
 - 4 GB RAM or more (allocatable per Profile, 2–16 GB)
 - A stable internet connection for online friends (the host's upload speed sets the experience)
 
-Java, Fabric, and the game files are fetched automatically on first run — you do not need Java installed.
+Java, Fabric, and the game files are fetched automatically on first run — you do not need Java installed. Windows WebView2, which displays the modern interface, ships with Windows 11 and current Windows 10.
 
 ## Getting started
 
@@ -114,15 +121,19 @@ The first public build will be published under **Releases**. Until then, there i
 
 ### Developers
 
-The planned project layout is documented in [`SPEC.md`](./SPEC.md) §3. Once Phase 1 lands, running from source will look like:
+The planned project layout is documented in [`SPEC.md`](./SPEC.md) §3. Brisk Launcher is built with **Rust + Tauri 2** (backend) and **React + TypeScript + Vite** (interface). Once Phase 1 lands, running from source will look like:
 
 ```bat
 git clone https://github.com/pythonbygabby/BriskLauncher.git
 cd BriskLauncher
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python main.py
+npm install
+npm run tauri dev
+```
+
+You will need Rust (stable, MSVC toolchain), Node.js 20+, and the [Tauri prerequisites for Windows](https://tauri.app/start/prerequisites/). Builds use:
+
+```bat
+npm run tauri build
 ```
 
 > Commands describe the target setup and will be verified as each phase is implemented.
@@ -148,6 +159,9 @@ These aren't just promises in a README — they're enforced in the spec, the cod
 
 **Is this allowed? Do I need a Minecraft account?**
 Yes, and yes. Brisk Launcher launches the copy of Minecraft that your Microsoft account already owns. It is an independent tool — see the disclaimer at the top.
+
+**Can I just play alone without inviting anyone?**
+Yes. Choose **Play Solo** — your world runs locally with no tunnel and no invites, and it's the same world you can open to friends later with **Go Online**.
 
 **Do my friends need to install anything?**
 No. Java friends paste the address you send them. Mobile and console friends join from their Friends list (or IP:Port on mobile).
@@ -186,13 +200,14 @@ Brisk Launcher is released under the [MIT License](./LICENSE).
 
 Brisk Launcher stands on the work of these projects:
 
-- [minecraft-launcher-lib](https://github.com/minecraft-launcher-lib/minecraft-launcher-lib) — launching and installing Minecraft/Fabric
+- [Tauri](https://tauri.app/) — native app shell
+- [Rust](https://www.rust-lang.org/) and its ecosystem (`tokio`, `reqwest`, `serde`, `keyring`, `oauth2`) — backend engine
+- [React](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/) + [Vite](https://vite.dev/) — interface
 - [Fabric](https://fabricmc.net/) — mod loader and server launcher
 - [GeyserMC](https://geysermc.org/) — Geyser and Floodgate, the Java ↔ Bedrock bridge
 - [MCXboxBroadcast](https://github.com/MCXboxBroadcast/Broadcaster) — Xbox Live presence for Bedrock/console joining
 - [Modrinth](https://modrinth.com/) — mod discovery and distribution
 - [playit.gg](https://playit.gg/) — tunneling
-- [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) — UI framework
 
 All trademarks belong to their respective owners.
 
