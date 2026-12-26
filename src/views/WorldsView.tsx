@@ -1,35 +1,56 @@
 import { useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfileModal } from "../components/ProfileModal";
-import { createProfile, deleteProfile, updateProfile } from "../lib/ipc";
-import type { AppInfo, NewProfileInput, Profile } from "../lib/types";
+import {
+  createProfile,
+  deleteProfile,
+  updateProfile,
+} from "../lib/ipc";
+import type { AppInfo, NewProfileInput, Profile, WorldCover } from "../lib/types";
+import { WorldCoverImage } from "../components/WorldCoverImage";
 
 interface WorldsViewProps {
   profiles: Profile[];
+  covers: WorldCover[];
   loading: boolean;
   error: string | null;
   info: AppInfo | null;
   onRefresh: () => Promise<void>;
 }
 
-type ModalState = { mode: "create" } | { mode: "edit"; profile: Profile } | null;
+type ModalState =
+  | { mode: "create" }
+  | { mode: "edit"; profile: Profile }
+  | null;
 
 function formatCreated(unixSeconds: number): string {
   if (!Number.isFinite(unixSeconds) || unixSeconds <= 0) return "just now";
   try {
-    return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(
-      new Date(unixSeconds * 1000),
-    );
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(new Date(unixSeconds * 1000));
   } catch {
     return "recently";
   }
 }
 
-export function WorldsView({ profiles, loading, error, info, onRefresh }: WorldsViewProps) {
+export function WorldsView({
+  profiles,
+  covers,
+  loading,
+  error,
+  info,
+  onRefresh,
+}: WorldsViewProps) {
   const [modal, setModal] = useState<ModalState>(null);
   const [deleting, setDeleting] = useState<Profile | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const coverFor = (profileName: string) =>
+    covers.find((c) => c.profile === profileName) ?? null;
 
   async function handleSubmit(values: NewProfileInput) {
     if (modal?.mode === "edit") {
@@ -63,117 +84,143 @@ export function WorldsView({ profiles, loading, error, info, onRefresh }: Worlds
   }
 
   return (
-    <section className="view">
-      <header className="view-header">
-        <div>
-          <h1>Worlds</h1>
-          <p className="view-subtitle">
-            Each world is its own server, save, and mod list. Play alone in <strong>Solo</strong>, or open it to
-            friends with <strong>Go Online</strong>.
-          </p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setModal({ mode: "create" })}>
-          <span aria-hidden="true">＋</span> New World
-        </button>
-      </header>
-
-      <div className="notice">
-        <span className="notice-dot" aria-hidden="true" />
-        <span>
-          <strong>Phase 1 preview:</strong> creating, editing, and removing world profiles works today. Launching
-          a session (Play Solo / Go Online) arrives with Phase 3.
+    <section className="view active" data-view-panel="worlds">
+      <div className="page-head">
+        <h2 className="page-title">Worlds</h2>
+        <span className="page-sub">
+          Each world keeps its own Java version, Fabric loader, memory, mods, and
+          snapshots.
         </span>
-      </div>
-
-      {(error || actionError) && (
-        <div className="alert alert-error" role="alert">
-          {actionError ?? error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="card-grid" aria-busy="true">
-          {[0, 1].map((i) => (
-            <div key={i} className="card skeleton" />
-          ))}
-        </div>
-      ) : profiles.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-art" aria-hidden="true">
-            <svg viewBox="0 0 64 64">
-              <circle cx="32" cy="32" r="24" />
-              <path d="M14 30h36M14 38h36M32 8c7 7 10.5 15 10.5 24S39 49 32 58C25 49 21.5 41 21.5 32S25 15 32 8Z" />
+        <div className="page-actions">
+          <button className="btn sm" type="button">
+            Import world
+          </button>
+          <button
+            className="btn sm primary"
+            type="button"
+            onClick={() => setModal({ mode: "create" })}
+          >
+            <svg width="11" height="11" aria-hidden="true">
+              <use href="#i-plus" />
             </svg>
-          </div>
-          <h2>No worlds yet</h2>
-          <p>
-            Create your first world profile. Nothing is downloaded until you start a session — for now a profile is
-            just a name, a Minecraft version, and your settings.
-          </p>
-          <button type="button" className="btn btn-primary" onClick={() => setModal({ mode: "create" })}>
-            Create your first world
+            New world
           </button>
         </div>
-      ) : (
-        <div className="card-grid">
-          {profiles.map((profile) => (
-            <article key={profile.name} className="card profile-card">
-              <div className="card-top">
-                <div className="card-title-row">
-                  <span className="card-glyph" aria-hidden="true">
-                    {profile.name.charAt(0).toUpperCase()}
-                  </span>
-                  <div>
-                    <h2 className="card-title">{profile.name}</h2>
-                    <span className="card-meta">Created {formatCreated(profile.createdAt)}</span>
+      </div>
+
+      <div className="panel world-list" id="worldList">
+        {(error || actionError) && (
+          <div className="alert" role="alert" style={{ padding: "12px 16px" }}>
+            {actionError ?? error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="card-grid" aria-busy="true" style={{ padding: "4px 0" }}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skeleton" style={{ height: 80 }} />
+            ))}
+          </div>
+        ) : profiles.length === 0 ? (
+          <div className="empty" style={{ gridColumn: "1 / -1", padding: "32px 0" }}>
+            <div className="empty-ico">
+              <svg aria-hidden="true">
+                <use href="#i-worlds" />
+              </svg>
+            </div>
+            <div className="empty-title">No worlds yet</div>
+            <p className="empty-copy">
+              Create your first world profile. Nothing is downloaded until you
+              start a session — just a name, a Minecraft version, and your
+              settings.
+            </p>
+            <button
+              className="btn primary sm"
+              type="button"
+              onClick={() => setModal({ mode: "create" })}
+            >
+              <svg width="11" height="11" aria-hidden="true">
+                <use href="#i-plus" />
+              </svg>
+              Create your first world
+            </button>
+          </div>
+        ) : (
+          profiles.map((profile) => {
+            const cover = coverFor(profile.name);
+            return (
+              <div key={profile.name} className="world-row">
+                <WorldCoverImage
+                  cover={cover}
+                  name={profile.name}
+                  className="row-thumb"
+                  caption={false}
+                />
+                <div className="row-info">
+                  <div className="row-name">
+                    <b>{profile.name}</b>
+                  </div>
+                  <div className="row-meta">
+                    {profile.mcVersion} &nbsp;·&nbsp; Fabric{" "}
+                    {profile.fabricVersion || "Latest"} &nbsp;·&nbsp; {profile.ramGb} GB
+                  </div>
+                  <div className="row-tags">
+                    <span className="tag">
+                      <i />
+                      {profile.crossplayEnabled ? "Cross-play on" : "Java only"}
+                    </span>
+                    <span className="tag">
+                      <i />
+                      Created {formatCreated(profile.createdAt)}
+                    </span>
                   </div>
                 </div>
-                <span className={`pill ${profile.crossplayEnabled ? "pill-accent" : "pill-muted"}`}>
-                  {profile.crossplayEnabled ? "Cross-play on" : "Java only"}
-                </span>
+                <div className="row-actions">
+                  <button
+                    className="btn sm row-edit"
+                    type="button"
+                    onClick={() => setModal({ mode: "edit", profile })}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="btn sm row-online"
+                    type="button"
+                    disabled
+                    title="Available in Phase 3"
+                  >
+                    <svg width="13" height="13" aria-hidden="true">
+                      <use href="#i-online" />
+                    </svg>
+                    Go Online
+                  </button>
+                  <button
+                    className="btn sm row-play"
+                    type="button"
+                    disabled
+                    title="Available in Phase 3"
+                  >
+                    <svg width="10" height="11" aria-hidden="true">
+                      <use href="#i-play" />
+                    </svg>
+                    Play Solo
+                  </button>
+                  <button
+                    className="btn sm"
+                    type="button"
+                    onClick={() => {
+                      setActionError(null);
+                      setDeleting(profile);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-
-              <dl className="spec-list">
-                <div>
-                  <dt>Minecraft</dt>
-                  <dd>{profile.mcVersion}</dd>
-                </div>
-                <div>
-                  <dt>Fabric</dt>
-                  <dd>{profile.fabricVersion || "Latest stable"}</dd>
-                </div>
-                <div>
-                  <dt>RAM</dt>
-                  <dd>{profile.ramGb} GB</dd>
-                </div>
-              </dl>
-
-              <div className="card-actions">
-                <button type="button" className="btn btn-primary btn-sm" disabled title="Available in Phase 3">
-                  Play Solo
-                </button>
-                <button type="button" className="btn btn-outline btn-sm" disabled title="Available in Phase 3">
-                  Start Online
-                </button>
-                <span className="card-spacer" />
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModal({ mode: "edit", profile })}>
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm btn-danger-text"
-                  onClick={() => {
-                    setActionError(null);
-                    setDeleting(profile);
-                  }}
-                >
-                  Delete
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
+            );
+          })
+        )}
+      </div>
 
       {modal && (
         <ProfileModal
@@ -182,6 +229,11 @@ export function WorldsView({ profiles, loading, error, info, onRefresh }: Worlds
           info={info}
           onClose={() => setModal(null)}
           onSubmit={handleSubmit}
+          onAlbumChanged={onRefresh}
+          onRequestDelete={(profile) => {
+            setModal(null);
+            setDeleting(profile);
+          }}
         />
       )}
 
@@ -190,8 +242,9 @@ export function WorldsView({ profiles, loading, error, info, onRefresh }: Worlds
           title={`Delete "${deleting.name}"?`}
           message={
             <>
-              This permanently deletes the profile <strong>{deleting.name}</strong> and its world save, server files,
-              and mods from this PC. This cannot be undone.
+              This permanently deletes the profile{" "}
+              <strong>{deleting.name}</strong> and its world save, server files,
+              mods, and snapshots from this PC. This cannot be undone.
             </>
           }
           confirmLabel="Delete World"

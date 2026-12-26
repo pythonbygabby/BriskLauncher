@@ -60,6 +60,10 @@ pub fn run() {
             commands::profiles::create_profile,
             commands::profiles::update_profile,
             commands::profiles::delete_profile,
+            commands::profiles::add_world_snapshot,
+            commands::profiles::list_world_snapshots,
+            commands::profiles::list_world_covers,
+            commands::profiles::remove_world_snapshot,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brisk Launcher");

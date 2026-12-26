@@ -2,7 +2,9 @@
 //!
 //! Each profile is a self-contained folder under `<data_root>/profiles/<Name>/`
 //! with a `profile.json` file. Profiles never contain credentials or tokens;
-//! those live exclusively behind the auth module (Phase 2).
+//! those live exclusively behind the auth module (Phase 2). Player-supplied
+//! world snapshots live under `<profile>/snapshots/` so renaming or deleting a
+//! profile keeps its pictures attached to the right world.
 
 use std::fmt;
 use std::fs;
@@ -10,12 +12,16 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 
-use crate::constants::{MAX_PROFILE_NAME_LEN, RAM_MAX_GB, RAM_MIN_GB};
+use crate::constants::{
+    MAX_PROFILE_NAME_LEN, MAX_SNAPSHOTS_PER_WORLD, MAX_SNAPSHOT_BYTES, RAM_MAX_GB, RAM_MIN_GB,
+};
 
 pub const PROFILES_DIR: &str = "profiles";
 pub const PROFILE_FILE: &str = "profile.json";
+pub const SNAPSHOTS_DIR: &str = "snapshots";
 
 /// A saved world profile as stored in `profile.json`.
 ///
@@ -33,6 +39,30 @@ pub struct Profile {
     pub crossplay_enabled: bool,
     /// Unix timestamp in seconds. Plenty for ordering profiles.
     pub created_at: u64,
+    /// File names inside `<profile>/snapshots/`. Older profiles without the
+    /// field deserialize as an empty list.
+    #[serde(default)]
+    pub snapshots: Vec<String>,
+}
+
+/// One ready-to-render snapshot (a data URL, so the webview never needs
+/// filesystem access to show the player's own screenshot).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldSnapshot {
+    pub file_name: String,
+    pub data_url: String,
+}
+
+/// The newest snapshot for one world, used for shelf cards, list thumbnails,
+/// and the Home hero. Kept separate from `WorldSnapshot` so the UI knows which
+/// world the picture belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldCover {
+    pub profile: String,
+    pub file_name: String,
+    pub data_url: String,
 }
 
 /// Fields accepted when creating a profile. `createdAt` is assigned by us.
@@ -69,6 +99,7 @@ pub enum ProfileError {
     InvalidRam(u8),
     AlreadyExists(String),
     NotFound(String),
+    InvalidSnapshot(String),
     Io(io::Error),
 }
 
@@ -86,6 +117,7 @@ impl fmt::Display for ProfileError {
                 write!(f, "A world named \"{name}\" already exists.")
             }
             ProfileError::NotFound(name) => write!(f, "World \"{name}\" was not found."),
+            ProfileError::InvalidSnapshot(msg) => write!(f, "{msg}"),
             ProfileError::Io(err) => write!(f, "File system error: {err}"),
         }
     }
@@ -99,7 +131,7 @@ impl From<io::Error> for ProfileError {
     }
 }
 
-/// `<data_root>/profiles`
+/// `<data_root>/profiles` — kept for the public directory helpers below.
 pub fn profiles_root(data_root: &Path) -> PathBuf {
     data_root.join(PROFILES_DIR)
 }
@@ -107,6 +139,18 @@ pub fn profiles_root(data_root: &Path) -> PathBuf {
 /// Folder that backs a profile (call only with a validated/existing name).
 pub fn profile_dir(data_root: &Path, name: &str) -> PathBuf {
     profiles_root(data_root).join(name)
+}
+
+fn snapshots_dir(data_root: &Path, profile_name: &str) -> PathBuf {
+    profile_dir(data_root, profile_name).join(SNAPSHOTS_DIR)
+}
+
+fn find_profile(data_root: &Path, name: &str) -> Result<Profile, ProfileError> {
+    let wanted = name.trim();
+    list_profiles(data_root)?
+        .into_iter()
+        .find(|p| names_match(&p.name, wanted))
+        .ok_or_else(|| ProfileError::NotFound(wanted.to_string()))
 }
 
 fn now_unix() -> u64 {
@@ -276,6 +320,7 @@ pub fn create_profile(data_root: &Path, input: NewProfileInput) -> Result<Profil
         ram_gb: input.ram_gb,
         crossplay_enabled: input.crossplay_enabled,
         created_at: now_unix(),
+        snapshots: Vec::new(),
     };
 
     if let Err(err) = write_profile(&dir, &profile) {
@@ -336,6 +381,7 @@ pub fn update_profile(
         ram_gb: input.ram_gb,
         crossplay_enabled: input.crossplay_enabled,
         created_at: current.created_at,
+        snapshots: current.snapshots,
     };
     write_profile(&dst, &updated)?;
     Ok(updated)
@@ -376,6 +422,186 @@ pub fn delete_profile(data_root: &Path, name: &str) -> Result<(), ProfileError> 
     }
     fs::remove_dir_all(&dir)?;
     Ok(())
+}
+
+/* -------------------------------------------------------------------------- */
+/*  World snapshots (player screenshots)                                       */
+/* -------------------------------------------------------------------------- */
+
+/// Identify common image formats by magic bytes. The client never gets to pick
+/// the stored extension, so a renamed HTML/EXE file can't be smuggled in.
+fn sniff_image_extension(bytes: &[u8]) -> Option<&'static str> {
+    const PNG: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    if bytes.starts_with(&PNG) {
+        return Some("png");
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("jpg");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("webp");
+    }
+    None
+}
+
+fn snapshot_mime(file_name: &str) -> Option<&'static str> {
+    match Path::new(file_name).extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn validate_snapshot_file_name(file_name: &str) -> Result<(), ProfileError> {
+    let valid_chars = !file_name.is_empty()
+        && file_name.len() <= 96
+        && file_name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    if !valid_chars || snapshot_mime(file_name).is_none() {
+        return Err(ProfileError::InvalidSnapshot(
+            "That snapshot name is not valid.".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn unique_snapshot_name(dir: &Path, ext: &str) -> String {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let mut counter = 0u32;
+    loop {
+        let candidate = format!("snap-{stamp}-{counter}.{ext}");
+        if !dir.join(&candidate).exists() {
+            return candidate;
+        }
+        counter = counter.wrapping_add(1);
+    }
+}
+
+/// Save one PNG/JPEG/WebP snapshot into the profile's own snapshot folder and
+/// return the updated profile.
+pub fn add_snapshot(
+    data_root: &Path,
+    profile_id: &str,
+    bytes: &[u8],
+) -> Result<Profile, ProfileError> {
+    let current = find_profile(data_root, profile_id)?;
+    if bytes.is_empty() {
+        return Err(ProfileError::InvalidSnapshot(
+            "That snapshot file is empty.".into(),
+        ));
+    }
+    if bytes.len() > MAX_SNAPSHOT_BYTES {
+        return Err(ProfileError::InvalidSnapshot(format!(
+            "Snapshots must be {} MB or smaller.",
+            MAX_SNAPSHOT_BYTES / (1024 * 1024)
+        )));
+    }
+    let ext = sniff_image_extension(bytes).ok_or_else(|| {
+        ProfileError::InvalidSnapshot("Only PNG, JPEG, and WebP snapshots are supported.".into())
+    })?;
+    if current.snapshots.len() >= MAX_SNAPSHOTS_PER_WORLD {
+        return Err(ProfileError::InvalidSnapshot(format!(
+            "A world can keep up to {MAX_SNAPSHOTS_PER_WORLD} snapshots. Remove one first."
+        )));
+    }
+
+    let dir = snapshots_dir(data_root, &current.name);
+    fs::create_dir_all(&dir)?;
+    let file_name = unique_snapshot_name(&dir, ext);
+    let path = dir.join(&file_name);
+    fs::write(&path, bytes)?;
+
+    let mut updated = current;
+    updated.snapshots.push(file_name);
+    if let Err(err) = write_profile(&profile_dir(data_root, &updated.name), &updated) {
+        let _ = fs::remove_file(&path);
+        return Err(err);
+    }
+    Ok(updated)
+}
+
+/// Read every stored snapshot for a world as base64 data URLs, in the order
+/// they were added. Missing files are skipped so one bad file never hides the
+/// rest of the album.
+pub fn list_snapshots(
+    data_root: &Path,
+    profile_id: &str,
+) -> Result<Vec<WorldSnapshot>, ProfileError> {
+    let profile = find_profile(data_root, profile_id)?;
+    let dir = snapshots_dir(data_root, &profile.name);
+    let mut out = Vec::new();
+    for file_name in profile.snapshots {
+        if validate_snapshot_file_name(&file_name).is_err() {
+            continue;
+        }
+        let Some(mime) = snapshot_mime(&file_name) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(dir.join(&file_name)) else {
+            continue;
+        };
+        let data_url = format!("data:{mime};base64,{}", BASE64.encode(&bytes));
+        out.push(WorldSnapshot {
+            file_name,
+            data_url,
+        });
+    }
+    Ok(out)
+}
+
+/// The latest snapshot for every world that has one. Only one image per world
+/// crosses the IPC boundary, so a large album never slows down the Home shelf.
+pub fn latest_snapshots(data_root: &Path) -> Result<Vec<WorldCover>, ProfileError> {
+    let mut out = Vec::new();
+    for profile in list_profiles(data_root)? {
+        let Some(file_name) = profile.snapshots.last() else {
+            continue;
+        };
+        if validate_snapshot_file_name(file_name).is_err() {
+            continue;
+        }
+        let Some(mime) = snapshot_mime(file_name) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(snapshots_dir(data_root, &profile.name).join(file_name)) else {
+            continue;
+        };
+        out.push(WorldCover {
+            profile: profile.name,
+            file_name: file_name.clone(),
+            data_url: format!("data:{mime};base64,{}", BASE64.encode(&bytes)),
+        });
+    }
+    Ok(out)
+}
+
+/// Remove one snapshot from a world and delete its file.
+pub fn remove_snapshot(
+    data_root: &Path,
+    profile_id: &str,
+    file_name: &str,
+) -> Result<Profile, ProfileError> {
+    validate_snapshot_file_name(file_name)?;
+    let mut profile = find_profile(data_root, profile_id)?;
+    if !profile.snapshots.iter().any(|f| f == file_name) {
+        return Err(ProfileError::InvalidSnapshot(
+            "That snapshot is no longer attached to this world.".into(),
+        ));
+    }
+    let dir = snapshots_dir(data_root, &profile.name);
+    match fs::remove_file(dir.join(file_name)) {
+        Ok(()) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(ProfileError::Io(err)),
+    }
+    profile.snapshots.retain(|f| f != file_name);
+    write_profile(&profile_dir(data_root, &profile.name), &profile)?;
+    Ok(profile)
 }
 
 #[cfg(test)]
@@ -612,6 +838,85 @@ mod tests {
             .unwrap_err(),
             ProfileError::NotFound(_)
         ));
+    }
+
+    #[test]
+    fn snapshots_are_added_listed_renamed_and_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let png = [
+            0x89u8, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        ];
+        create_profile(root, new_input("Album")).unwrap();
+
+        let with_one = add_snapshot(root, "Album", &png).unwrap();
+        assert_eq!(with_one.snapshots.len(), 1);
+        let stored = with_one.snapshots[0].clone();
+        assert!(stored.starts_with("snap-") && stored.ends_with(".png"));
+        assert!(profile_dir(root, "Album").join(SNAPSHOTS_DIR).join(&stored).is_file());
+
+        let listed = list_snapshots(root, "album").unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].file_name, stored);
+        assert!(listed[0].data_url.starts_with("data:image/png;base64,"));
+
+        // A second image becomes the cover; the first stays in the album.
+        let second = add_snapshot(root, "Album", &[0xFF, 0xD8, 0xFF, 0xE0, 0x01]).unwrap();
+        let covers = latest_snapshots(root).unwrap();
+        assert_eq!(covers.len(), 1);
+        assert_eq!(covers[0].profile, "Album");
+        assert_eq!(covers[0].file_name, second.snapshots[1]);
+        assert!(covers[0].data_url.starts_with("data:image/jpeg;base64,"));
+        remove_snapshot(root, "Album", &second.snapshots[1]).unwrap();
+
+        // Renaming the profile moves its snapshot folder and keeps the album.
+        let renamed = update_profile(
+            root,
+            "Album",
+            UpdateProfileInput {
+                new_name: Some("Renamed Album".into()),
+                mc_version: "1.21.4".into(),
+                fabric_version: String::new(),
+                ram_gb: 4,
+                crossplay_enabled: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(renamed.snapshots, vec![stored.clone()]);
+        assert_eq!(list_snapshots(root, "Renamed Album").unwrap().len(), 1);
+
+        let after_remove = remove_snapshot(root, "Renamed Album", &stored).unwrap();
+        assert!(after_remove.snapshots.is_empty());
+        assert!(list_snapshots(root, "Renamed Album").unwrap().is_empty());
+    }
+
+    #[test]
+    fn snapshots_reject_invalid_input_and_skip_missing_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        create_profile(root, new_input("Picky")).unwrap();
+
+        let bad = add_snapshot(root, "Picky", b"<html>not an image</html>").unwrap_err();
+        assert!(matches!(bad, ProfileError::InvalidSnapshot(_)));
+
+        let empty = add_snapshot(root, "Picky", &[]).unwrap_err();
+        assert!(matches!(empty, ProfileError::InvalidSnapshot(_)));
+
+        let missing = add_snapshot(root, "Ghost", &[0xFF, 0xD8, 0xFF, 0xE0]).unwrap_err();
+        assert!(matches!(missing, ProfileError::NotFound(_)));
+
+        // A JPEG header is accepted and stored as .jpg.
+        let jpeg = add_snapshot(root, "Picky", &[0xFF, 0xD8, 0xFF, 0xE0, 0x00]).unwrap();
+        assert!(jpeg.snapshots[0].ends_with(".jpg"));
+
+        // If a file disappears from disk, listing still succeeds and skips it.
+        fs::remove_file(profile_dir(root, "Picky").join(SNAPSHOTS_DIR).join(&jpeg.snapshots[0]))
+            .unwrap();
+        assert!(list_snapshots(root, "Picky").unwrap().is_empty());
+
+        // Traversal-ish names are never accepted for removal.
+        let traversal = remove_snapshot(root, "Picky", "../profile.json").unwrap_err();
+        assert!(matches!(traversal, ProfileError::InvalidSnapshot(_)));
     }
 
     #[test]

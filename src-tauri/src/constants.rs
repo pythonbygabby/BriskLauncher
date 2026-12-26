@@ -22,3 +22,7 @@ pub const RAM_MAX_GB: u8 = 16;
 pub const RAM_DEFAULT_GB: u8 = 4;
 
 pub const MAX_PROFILE_NAME_LEN: usize = 40;
+
+/// Limits for player-supplied world snapshots (PNG / JPEG / WebP).
+pub const MAX_SNAPSHOT_BYTES: usize = 12 * 1024 * 1024;
+pub const MAX_SNAPSHOTS_PER_WORLD: usize = 24;

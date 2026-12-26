@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" fill="none">
+  <defs>
+    <linearGradient id="tSun" x1="360" y1="62" x2="468" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFC28F"/><stop offset=".5" stop-color="#FF8842"/><stop offset="1" stop-color="#E85A1C"/>
+    </linearGradient>
+    <linearGradient id="tTop" x1="140" y1="180" x2="500" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3A463C"/><stop offset=".54" stop-color="#2A342D"/><stop offset="1" stop-color="#1D2520"/>
+    </linearGradient>
+    <linearGradient id="tRock" x1="320" y1="238" x2="320" y2="366" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2E241E"/><stop offset=".55" stop-color="#1D1714"/><stop offset="1" stop-color="#0D0C0B"/>
+    </linearGradient>
+    <linearGradient id="tWindow" x1="300" y1="142" x2="300" y2="198" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFE7C2"/><stop offset=".5" stop-color="#FFB36B"/><stop offset="1" stop-color="#FF7A2A"/>
+    </linearGradient>
+    <linearGradient id="tWater" x1="474" y1="238" x2="496" y2="326" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8CF2E9"/><stop offset=".42" stop-color="#20E0D0"/><stop offset="1" stop-color="#0E7B82"/>
+    </linearGradient>
+    <clipPath id="tTopClip"><ellipse cx="320" cy="226" rx="198" ry="58"/></clipPath>
+  </defs>
+
+  <!-- sun -->
+  <circle cx="402" cy="144" r="92" fill="url(#tSun)"/>
+  <path d="M329 104A92 92 0 0 1 428 54" stroke="#FFE0C2" stroke-opacity=".6" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- underside -->
+  <path d="M116 224C128 278 206 322 320 364 434 322 512 278 524 224 488 274 422 294 320 294 218 294 152 274 116 224Z" fill="url(#tRock)"/>
+  <g stroke="#D9C4B4" stroke-opacity=".16" stroke-width="1.2" stroke-linecap="round">
+    <path d="M186 288C236 308 284 322 320 334M454 288C404 308 356 322 320 334"/>
+    <path d="M266 336 310 356M374 336 330 356"/>
+  </g>
+
+  <!-- terraces -->
+  <ellipse cx="320" cy="226" rx="198" ry="58" fill="url(#tTop)" stroke="#F2D8C3" stroke-opacity=".18"/>
+  <g clip-path="url(#tTopClip)" stroke="#FFFFFF" stroke-opacity=".055" stroke-width="1">
+    <ellipse cx="302" cy="220" rx="162" ry="45"/>
+    <ellipse cx="294" cy="212" rx="122" ry="33"/>
+    <ellipse cx="288" cy="204" rx="80" ry="21"/>
+    <ellipse cx="284" cy="198" rx="42" ry="11"/>
+  </g>
+
+  <!-- stream -->
+  <path d="M366 204C396 214 418 222 438 226" stroke="#20E0D0" stroke-opacity=".75" stroke-width="5" stroke-linecap="round"/>
+  <path d="M474 238C484 264 486 294 474 326L500 320C512 292 512 260 500 234Z" fill="url(#tWater)"/>
+  <path d="M482 244C490 268 491 292 482 314" stroke="#E3FFFB" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- trees, slender not blocky -->
+  <g>
+    <path d="M196 222C186 196 192 164 204 144C216 164 222 194 212 222Z" fill="#121916"/>
+    <path d="M180 228C172 208 176 184 185 170C194 184 198 206 191 228Z" fill="#17211C"/>
+    <path d="M212 226C208 210 212 192 219 182C226 192 228 210 223 226Z" fill="#0F1512"/>
+    <path d="M436 222C428 202 432 176 442 160C452 176 456 200 448 222Z" fill="#111815"/>
+    <path d="M456 226C452 212 456 194 464 184C472 194 474 212 468 226Z" fill="#17211C"/>
+  </g>
+
+  <!-- cabin -->
+  <ellipse cx="300" cy="201" rx="68" ry="11" fill="#FF6B1A" opacity=".14"/>
+  <path d="M258 199 300 112 342 199Z" fill="#151413"/>
+  <path d="M270 199 300 138 330 199Z" fill="url(#tWindow)"/>
+  <path d="M300 138V199M281 178H319M285 166H315" stroke="#241712" stroke-width="2"/>
+  <path d="M258 199 300 112 342 199" stroke="#FFD0A6" stroke-opacity=".48" stroke-width="1.4" stroke-linejoin="round"/>
+  <rect x="342" y="174" width="28" height="25" fill="#221B18"/>
+  <rect x="350" y="180" width="10" height="12" fill="#FFB26B" opacity=".86"/>
+  <path d="M250 199H372" stroke="#0D0C0B" stroke-width="4"/>
+
+  <!-- trail + lanterns -->
+  <path d="M274 202C246 214 224 226 196 236" stroke="#E9C9AC" stroke-opacity=".24" stroke-width="7" stroke-linecap="round"/>
+  <g fill="#FFB26B" opacity=".9">
+    <circle cx="250" cy="215" r="2.2"/><circle cx="230" cy="225" r="2"/><circle cx="210" cy="233" r="1.8"/>
+  </g>
+
+  <!-- foreground lip -->
+  <path d="M122 232C160 268 232 286 320 286 408 286 480 268 518 232" stroke="#FFFFFF" stroke-opacity=".06" stroke-width="1.2"/>
+</svg>

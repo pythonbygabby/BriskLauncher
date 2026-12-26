@@ -14,9 +14,11 @@ import type {
   NewProfileInput,
   Profile,
   UpdateProfileInput,
+  WorldCover,
+  WorldSnapshot,
 } from "./types";
 
-function inTauri(): boolean {
+export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
@@ -25,6 +27,7 @@ function inTauri(): boolean {
 /* -------------------------------------------------------------------------- */
 
 const MOCK_KEY = "brisk.preview.profiles.v1";
+const MOCK_SNAPSHOT_KEY = "brisk.preview.snapshots.v1";
 const MOCK_INFO: AppInfo = {
   name: "Brisk Launcher",
   version: "0.1.0",
@@ -42,7 +45,11 @@ function mockRead(): Profile[] {
     const raw = localStorage.getItem(MOCK_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Profile[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Profile[]).map((p) => ({
+      ...p,
+      snapshots: Array.isArray(p.snapshots) ? p.snapshots : [],
+    }));
   } catch {
     return [];
   }
@@ -50,6 +57,35 @@ function mockRead(): Profile[] {
 
 function mockWrite(profiles: Profile[]): void {
   localStorage.setItem(MOCK_KEY, JSON.stringify(profiles));
+}
+
+function mockSnapshotRead(): Record<string, WorldSnapshot[]> {
+  try {
+    const raw = sessionStorage.getItem(MOCK_SNAPSHOT_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as Record<string, WorldSnapshot[]>;
+  } catch {
+    return {};
+  }
+}
+
+function mockSnapshotWrite(all: Record<string, WorldSnapshot[]>): void {
+  try {
+    sessionStorage.setItem(MOCK_SNAPSHOT_KEY, JSON.stringify(all));
+  } catch {
+    // Preview-only storage can hit quota limits with very large screenshots.
+    // The real app writes to disk instead, so this never affects production.
+  }
+}
+
+function snapshotKey(profileName: string): string {
+  return profileName.trim().toLowerCase();
+}
+
+function mockSnapshotsFor(profileName: string): WorldSnapshot[] {
+  return mockSnapshotRead()[snapshotKey(profileName)] ?? [];
 }
 
 const wait = (ms = 120) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -79,17 +115,26 @@ function mockValidateInput(
   return null;
 }
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read that image."));
+    reader.readAsDataURL(file);
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Public API                                                                */
 /* -------------------------------------------------------------------------- */
 
 export async function getAppInfo(): Promise<AppInfo> {
-  if (!inTauri()) return { ...MOCK_INFO };
+  if (!isTauriRuntime()) return { ...MOCK_INFO };
   return invoke<AppInfo>("app_info");
 }
 
 export async function listProfiles(): Promise<Profile[]> {
-  if (!inTauri()) {
+  if (!isTauriRuntime()) {
     await wait(80);
     return mockRead().sort(
       (a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name),
@@ -99,7 +144,7 @@ export async function listProfiles(): Promise<Profile[]> {
 }
 
 export async function createProfile(input: NewProfileInput): Promise<Profile> {
-  if (!inTauri()) {
+  if (!isTauriRuntime()) {
     await wait();
     const profiles = mockRead();
     const problem = mockValidateInput(input, profiles);
@@ -111,6 +156,7 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
       ramGb: input.ramGb,
       crossplayEnabled: input.crossplayEnabled,
       createdAt: Math.floor(Date.now() / 1000),
+      snapshots: [],
     };
     mockWrite([...profiles, profile]);
     return profile;
@@ -122,7 +168,7 @@ export async function updateProfile(
   name: string,
   input: UpdateProfileInput,
 ): Promise<Profile> {
-  if (!inTauri()) {
+  if (!isTauriRuntime()) {
     await wait();
     const profiles = mockRead();
     const index = profiles.findIndex(
@@ -139,16 +185,26 @@ export async function updateProfile(
       fabricVersion: input.fabricVersion.trim(),
       ramGb: input.ramGb,
       crossplayEnabled: input.crossplayEnabled,
+      snapshots: current.snapshots ?? [],
     };
     profiles[index] = updated;
     mockWrite(profiles);
+    if (current.name.toLowerCase() !== updated.name.toLowerCase()) {
+      const all = mockSnapshotRead();
+      const oldKey = snapshotKey(current.name);
+      if (all[oldKey]) {
+        all[snapshotKey(updated.name)] = all[oldKey];
+        delete all[oldKey];
+        mockSnapshotWrite(all);
+      }
+    }
     return updated;
   }
   return invoke<Profile>("update_profile", { name, input });
 }
 
 export async function deleteProfile(name: string): Promise<void> {
-  if (!inTauri()) {
+  if (!isTauriRuntime()) {
     await wait();
     const profiles = mockRead();
     const next = profiles.filter(
@@ -158,14 +214,108 @@ export async function deleteProfile(name: string): Promise<void> {
       throw new Error(`World "${name}" was not found.`);
     }
     mockWrite(next);
+    const all = mockSnapshotRead();
+    delete all[snapshotKey(name)];
+    mockSnapshotWrite(all);
     return;
   }
   return invoke<void>("delete_profile", { name });
 }
 
+/**
+ * Attach a player-supplied screenshot to a world. Rust validates the image
+ * format by magic bytes, stores it in the profile's `snapshots/` folder, and
+ * returns the updated profile.
+ */
+export async function addWorldSnapshot(
+  profileId: string,
+  file: File,
+): Promise<Profile> {
+  if (!isTauriRuntime()) {
+    await wait();
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      throw new Error("Only PNG, JPEG, and WebP snapshots are supported.");
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      throw new Error("Snapshots must be 12 MB or smaller.");
+    }
+    const dataUrl = await readFileAsDataUrl(file);
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const fileName = `snap-${Date.now()}-${Math.floor(Math.random() * 10000)}.${ext}`;
+    const all = mockSnapshotRead();
+    const key = snapshotKey(profileId);
+    all[key] = [...(all[key] ?? []), { fileName, dataUrl }];
+    mockSnapshotWrite(all);
+    const profiles = mockRead();
+    const index = profiles.findIndex((p) => p.name.toLowerCase() === key);
+    if (index === -1) throw new Error(`World "${profileId}" was not found.`);
+    const updated: Profile = {
+      ...profiles[index],
+      snapshots: [...(profiles[index].snapshots ?? []), fileName],
+    };
+    profiles[index] = updated;
+    mockWrite(profiles);
+    return updated;
+  }
+  const buffer = await file.arrayBuffer();
+  return invoke<Profile>("add_world_snapshot", {
+    profileId,
+    bytes: Array.from(new Uint8Array(buffer)),
+  });
+}
+
+/** Snapshot data URLs for a world, in the order they were added. */
+export async function listWorldSnapshots(profileId: string): Promise<WorldSnapshot[]> {
+  if (!isTauriRuntime()) return mockSnapshotsFor(profileId);
+  return invoke<WorldSnapshot[]>("list_world_snapshots", { profileId });
+}
+
+/**
+ * The newest snapshot for each world that has one. Preview mode derives the
+ * same list from its in-session snapshot store.
+ */
+export async function listWorldCovers(): Promise<WorldCover[]> {
+  if (!isTauriRuntime()) {
+    const covers: WorldCover[] = [];
+    for (const profile of mockRead()) {
+      const album = mockSnapshotsFor(profile.name);
+      const latest = album[album.length - 1];
+      if (latest) {
+        covers.push({ profile: profile.name, fileName: latest.fileName, dataUrl: latest.dataUrl });
+      }
+    }
+    return covers;
+  }
+  return invoke<WorldCover[]>("list_world_covers");
+}
+
+export async function removeWorldSnapshot(
+  profileId: string,
+  fileName: string,
+): Promise<Profile> {
+  if (!isTauriRuntime()) {
+    await wait(60);
+    const all = mockSnapshotRead();
+    const key = snapshotKey(profileId);
+    all[key] = (all[key] ?? []).filter((s) => s.fileName !== fileName);
+    mockSnapshotWrite(all);
+    const profiles = mockRead();
+    const index = profiles.findIndex((p) => p.name.toLowerCase() === key);
+    if (index === -1) throw new Error(`World "${profileId}" was not found.`);
+    const updated: Profile = {
+      ...profiles[index],
+      snapshots: (profiles[index].snapshots ?? []).filter((f) => f !== fileName),
+    };
+    profiles[index] = updated;
+    mockWrite(profiles);
+    return updated;
+  }
+  return invoke<Profile>("remove_world_snapshot", { profileId, fileName });
+}
+
 /** Open an https link in the system browser (validated again on the Rust side). */
 export async function openExternal(url: string): Promise<void> {
-  if (!inTauri()) {
+  if (!isTauriRuntime()) {
     window.open(url, "_blank", "noopener,noreferrer");
     return;
   }
