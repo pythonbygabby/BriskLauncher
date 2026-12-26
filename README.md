@@ -91,11 +91,11 @@ See [`SPEC.md`](./SPEC.md) for the full architecture, API references, build phas
 
 ## Project status
 
-**Pre-release.** The engineering specification (v2.0, brand-protected revision) is complete; implementation follows the roadmap in [`SPEC.md`](./SPEC.md):
+**Pre-release.** The engineering specification (v3.0, Rust + Tauri revision) is complete; implementation follows the roadmap in [`SPEC.md`](./SPEC.md):
 
 - [x] Specification & architecture
-- [ ] Phase 0 — Brand & legal baseline + toolchain
-- [ ] Phase 1 — Tauri scaffold, UI shell & profile manager
+- [x] Phase 0 — Brand & legal baseline + toolchain
+- [x] Phase 1 — Tauri scaffold, UI shell & profile manager
 - [ ] Phase 2 — Official Microsoft account system (Rust)
 - [ ] Phase 3 — Minecraft engine, server manager & Solo sessions
 - [ ] Phase 4 — Cross-play bridge (Geyser, Floodgate, MCXboxBroadcast)
@@ -121,7 +121,7 @@ The first public build will be published under **Releases**. Until then, there i
 
 ### Developers
 
-The planned project layout is documented in [`SPEC.md`](./SPEC.md) §3. Brisk Launcher is built with **Rust + Tauri 2** (backend) and **React + TypeScript + Vite** (interface). Once Phase 1 lands, running from source will look like:
+The project layout is documented in [`SPEC.md`](./SPEC.md) §3. Brisk Launcher is built with **Rust + Tauri 2** (backend) and **React + TypeScript + Vite** (interface). To run from source:
 
 ```bat
 git clone https://github.com/pythonbygabby/BriskLauncher.git
@@ -136,7 +136,7 @@ You will need Rust (stable, MSVC toolchain), Node.js 20+, and the [Tauri prerequ
 npm run tauri build
 ```
 
-> Commands describe the target setup and will be verified as each phase is implemented.
+> Verified on Windows 11 with Rust 1.101, Node 22, and Visual Studio 2022 Build Tools (MSVC v143 + Windows 11 SDK). `npm run build` and the Rust backend tests (`cargo test` inside `src-tauri/`) cover what exists so far; the interface falls back to a browser-preview mock when opened outside Tauri.
 
 ## Authentication & privacy
 
@@ -183,7 +183,7 @@ Yes — Brisk Launcher is released under the [MIT License](./LICENSE). Contribut
 
 ## Contributing
 
-Contributions are welcome once Phase 1 lands — bug reports first, then PRs. Two hard rules:
+Contributions are welcome — bug reports first, then PRs. Two hard rules:
 
 1. **No offline/cracked account support in any form.** PRs adding `online-mode=false`, offline UUIDs, or custom username login will be closed without review.
 2. **Keep Bedrock/console compatibility safe by default.** New features should respect Cross-Play Safe Mode.

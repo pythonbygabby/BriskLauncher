@@ -25,11 +25,11 @@ Every contribution must respect the project's legal and authentication policy:
 4. Include a short explanation of how you tested the change.
 5. Make sure you have the right to submit the code. By opening a pull request you agree that your contributions are licensed under the project's [MIT License](./LICENSE).
 
-## Development environment (target)
+## Development environment
 
-The project targets Windows 10/11 and is built with **Rust (stable, MSVC toolchain) + Tauri 2**, with a **React + TypeScript + Vite** interface. Prerequisites are listed in the [Tauri Windows guide](https://tauri.app/start/prerequisites/); you also need Node.js 20+.
+The project targets Windows 10/11 and is built with **Rust (stable, MSVC toolchain) + Tauri 2**, with a **React + TypeScript + Vite** interface. Prerequisites are listed in the [Tauri Windows guide](https://tauri.app/start/prerequisites/) (Rust via rustup, Visual Studio 2022 Build Tools with "Desktop development with C++", WebView2); you also need Node.js 20+.
 
-Once Phase 1 lands, setup will be:
+Setup:
 
 ```bat
 npm install
