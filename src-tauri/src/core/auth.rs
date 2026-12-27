@@ -1005,6 +1005,20 @@ impl MinecraftSession {
             ownership_verified: self.ownership_verified,
         }
     }
+
+    /// Clone the Minecraft access token for client launch injection.
+    /// The token is zeroized on drop after use.
+    fn access_token(&self) -> Zeroizing<String> {
+        self.access_token.clone()
+    }
+
+    fn username(&self) -> &str {
+        &self.username
+    }
+
+    fn uuid(&self) -> &str {
+        &self.uuid
+    }
 }
 
 struct MinecraftIdentity {
@@ -1110,6 +1124,22 @@ pub fn current_account(state: &AuthState) -> Account {
         .as_ref()
         .map(MinecraftSession::to_account)
         .unwrap_or_else(Account::signed_out)
+}
+
+/// Get the Minecraft access token, username, and UUID for client launch.
+/// Returns None if not signed in.
+pub fn minecraft_session_info(state: &AuthState) -> Option<(Zeroizing<String>, String, String)> {
+    let guard = state
+        .session
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.as_ref().map(|session| {
+        (
+            session.access_token(),
+            session.username().to_string(),
+            session.uuid().to_string(),
+        )
+    })
 }
 
 /// Finish sign-in after the Microsoft token endpoint returned tokens.

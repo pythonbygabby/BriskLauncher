@@ -7,6 +7,7 @@ pub mod constants;
 pub mod core;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tauri::{Emitter, Manager};
 
@@ -17,7 +18,11 @@ pub struct AppState {
     /// In-memory account session + Windows Credential Manager refresh token.
     pub auth: core::auth::AuthState,
     /// Session state machine + server process handle (Phase 3).
-    pub session: core::server_manager::SessionManager,
+    pub session: Arc<core::server_manager::SessionManager>,
+    /// Fabric client launcher for host auto-join (Phase 3).
+    pub client_launcher: Arc<core::client_launcher::ClientLauncher>,
+    /// HTTP client for downloads (Java runtime, Fabric server jar, version JSON).
+    pub http_client: reqwest::Client,
 }
 
 /// Decide where the portable `data/` folder lives.
@@ -56,12 +61,21 @@ pub fn run() {
     let data_root = resolve_data_root();
     let _ = std::fs::create_dir_all(data_root.join(core::profile_manager::PROFILES_DIR));
 
+    let http_client = reqwest::Client::builder()
+        .user_agent("BriskLauncher/0.1.0")
+        .timeout(std::time::Duration::from_secs(60))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()
+        .expect("Failed to create HTTP client");
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             data_root,
             auth: core::auth::AuthState::new(),
-            session: core::server_manager::SessionManager::new(),
+            session: Arc::new(core::server_manager::SessionManager::new()),
+            client_launcher: core::client_launcher::ClientLauncher::new(),
+            http_client,
         })
         .setup(|app| {
             let app_handle = app.handle().clone();
