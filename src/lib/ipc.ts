@@ -16,6 +16,7 @@ import type {
   DeviceCodePrompt,
   NewProfileInput,
   Profile,
+  SessionSnapshot,
   UpdateProfileInput,
   WorldCover,
   WorldSnapshot,
@@ -383,5 +384,85 @@ export function onDeviceCode(
   return () => {
     void unlistenPrompt.then((dispose) => dispose());
     void unlistenClear.then((dispose) => dispose());
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Session management (Phase 3)                                              */
+/* -------------------------------------------------------------------------- */
+
+/** Current session state snapshot. */
+export async function getSessionState(): Promise<SessionSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      state: "idle",
+      profile: null,
+      mode: null,
+      running: false,
+    };
+  }
+  return invoke<SessionSnapshot>("get_session_state");
+}
+
+/**
+ * Start a session for a profile: "solo" or "online".
+ * Requires a signed-in, ownership-verified Microsoft account.
+ */
+export async function startSession(
+  profile: string,
+  mode: "solo" | "online",
+): Promise<SessionSnapshot> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Sessions are only available in the Brisk Launcher desktop app.",
+    );
+  }
+  return invoke<SessionSnapshot>("start_session", { profile, mode });
+}
+
+/** Stop the running session. */
+export async function stopSession(): Promise<SessionSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      state: "idle",
+      profile: null,
+      mode: null,
+      running: false,
+    };
+  }
+  return invoke<SessionSnapshot>("stop_session");
+}
+
+/** Send a command to the running server's stdin. */
+export async function sendConsoleCommand(command: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("send_console_command", { command });
+}
+
+/**
+ * Subscribe to session state changes (`session://state` events from Rust).
+ */
+export function onSessionState(
+  handler: (snapshot: SessionSnapshot) => void,
+): () => void {
+  if (!isTauriRuntime()) return () => {};
+  const unlisten = listen<SessionSnapshot>("session://state", (event) => {
+    handler(event.payload);
+  });
+  return () => {
+    void unlisten.then((dispose) => dispose());
+  };
+}
+
+/**
+ * Subscribe to server log lines (`session://log` events from Rust).
+ */
+export function onSessionLog(handler: (line: string) => void): () => void {
+  if (!isTauriRuntime()) return () => {};
+  const unlisten = listen<string>("session://log", (event) => {
+    handler(event.payload);
+  });
+  return () => {
+    void unlisten.then((dispose) => dispose());
   };
 }

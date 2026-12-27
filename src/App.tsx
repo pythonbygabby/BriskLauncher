@@ -2,11 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getAccount,
   getAppInfo,
+  getSessionState,
   listProfiles,
   listWorldCovers,
+  onSessionLog,
+  onSessionState,
+  startSession,
+  stopSession,
   updateProfile,
 } from "./lib/ipc";
-import type { Account, AppInfo, Profile, ViewId, WorldCover } from "./lib/types";
+import type {
+  Account,
+  AppInfo,
+  Profile,
+  SessionSnapshot,
+  ViewId,
+  WorldCover,
+} from "./lib/types";
 import { Titlebar } from "./components/Titlebar";
 import { IconSprite } from "./components/Icons";
 import { Sidebar } from "./components/Sidebar";
@@ -25,8 +37,15 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
+  const [session, setSession] = useState<SessionSnapshot>({
+    state: "idle",
+    profile: null,
+    mode: null,
+    running: false,
+  });
   const [activeWorld, setActiveWorld] = useState<string | null>(null);
   const [worldsCreateSignal, setWorldsCreateSignal] = useState(0);
+  const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -48,8 +67,6 @@ export default function App() {
     try {
       setAccount(await getAccount());
     } catch {
-      // Silent restore can fail offline; stay signed out so launch controls
-      // remain gated until the user signs in again.
       setAccount({
         signedIn: false,
         username: null,
@@ -60,13 +77,37 @@ export default function App() {
     }
   }, []);
 
+  const refreshSession = useCallback(async () => {
+    try {
+      setSession(await getSessionState());
+    } catch {
+      // Session state may not be available yet; stay idle.
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
     void refreshAccount();
+    void refreshSession();
     getAppInfo()
       .then(setInfo)
       .catch(() => setInfo(null));
-  }, [refresh, refreshAccount]);
+
+    // Subscribe to live session state and log events.
+    const unsubState = onSessionState((snapshot) => {
+      setSession(snapshot);
+    });
+    const unsubLog = onSessionLog((line) => {
+      setConsoleLogs((prev) => {
+        const next = [...prev, line];
+        return next.slice(-500); // keep the last 500 lines
+      });
+    });
+    return () => {
+      unsubState();
+      unsubLog();
+    };
+  }, [refresh, refreshAccount, refreshSession]);
 
   useEffect(() => {
     setActiveWorld((current) => {
@@ -105,12 +146,32 @@ export default function App() {
   );
 
   const handleLaunch = useCallback(
-    (_mode: "solo" | "online") => {
-      // Phase 3 wires the local engine here.
-      // Solo + Go Online share one local Fabric server/world.
+    async (mode: "solo" | "online") => {
+      const selected = profiles.find((p) => p.name === activeWorld);
+      if (!selected) return;
+      try {
+        await startSession(selected.name, mode);
+      } catch (err) {
+        // Surface the error in the UI via console logs / alert.
+        setConsoleLogs((prev) => [
+          ...prev,
+          `[launch] ${err instanceof Error ? err.message : String(err)}`,
+        ]);
+      }
     },
-    [],
+    [activeWorld, profiles],
   );
+
+  const handleStop = useCallback(async () => {
+    try {
+      await stopSession();
+    } catch (err) {
+      setConsoleLogs((prev) => [
+        ...prev,
+        `[stop] ${err instanceof Error ? err.message : String(err)}`,
+      ]);
+    }
+  }, []);
 
   const detailForView = (): string => {
     if (view === "home") return activeWorld ?? "No world selected";
@@ -125,10 +186,15 @@ export default function App() {
     return "Version 0.1.0";
   };
 
+  const signedIn =
+    account?.signedIn === true &&
+    account.ownershipVerified &&
+    !!account.username;
+
   return (
     <div className="app-shell">
       <IconSprite />
-      <Titlebar view={view} detail={detailForView()} />
+      <Titlebar view={view} detail={detailForView()} sessionLabel={session.state} />
       <Sidebar
         active={view}
         onSelect={setView}
@@ -143,13 +209,17 @@ export default function App() {
             covers={covers}
             info={info}
             account={account}
+            session={session}
             activeWorld={activeWorld}
             onSelectWorld={setActiveWorld}
             onCreateWorld={handleCreateWorld}
             onOpenWorlds={handleOpenWorlds}
             onOpenAccount={handleOpenAccount}
             onLaunch={handleLaunch}
+            onStop={handleStop}
             onRamChange={handleRamChange}
+            canLaunch={signedIn && session.state === "idle"}
+            isStopping={session.state === "stopping"}
           />
         )}
         {view === "worlds" && (
@@ -164,7 +234,9 @@ export default function App() {
           />
         )}
         {view === "mods" && <ModBrowserView />}
-        {view === "console" && <ConsoleView />}
+        {view === "console" && (
+          <ConsoleView session={session} logs={consoleLogs} />
+        )}
         {view === "account" && (
           <AccountView account={account} onAccountChange={setAccount} />
         )}

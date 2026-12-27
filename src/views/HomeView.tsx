@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import type { Account, AppInfo, Profile, WorldCover } from "../lib/types";
+import type {
+  Account,
+  AppInfo,
+  Profile,
+  SessionSnapshot,
+  WorldCover,
+} from "../lib/types";
 import { WorldCoverImage } from "../components/WorldCoverImage";
 
 interface HomeViewProps {
@@ -7,6 +13,7 @@ interface HomeViewProps {
   covers: WorldCover[];
   info: AppInfo | null;
   account: Account | null;
+  session: SessionSnapshot;
   activeWorld: string | null;
   onSelectWorld: (profileName: string) => void;
   /** Navigate to Worlds and open the create-world dialog. */
@@ -15,10 +22,16 @@ interface HomeViewProps {
   onOpenWorlds: () => void;
   /** Navigate to the Account tab to sign in. */
   onOpenAccount: () => void;
-  /** Transition into a session: Solo or Online. Phase 3 wires the engine. */
+  /** Start a Solo or Online session. Phase 3 wires the engine. */
   onLaunch: (mode: "solo" | "online") => void;
+  /** Stop the running session. */
+  onStop: () => void;
   /** Persist a new RAM allocation for a world profile. */
   onRamChange: (profileName: string, ramGb: number) => Promise<void>;
+  /** Launch controls are enabled only when signed in and idle. */
+  canLaunch: boolean;
+  /** A stop is in progress. */
+  isStopping: boolean;
 }
 
 /**
@@ -31,13 +44,17 @@ export function HomeView({
   covers,
   info,
   account,
+  session,
   activeWorld,
   onSelectWorld,
   onCreateWorld,
   onOpenWorlds,
   onOpenAccount,
   onLaunch,
+  onStop,
   onRamChange,
+  canLaunch,
+  isStopping,
 }: HomeViewProps) {
   const selectedProfile = profiles.find((p) => p.name === activeWorld) ?? null;
   const ramMin = info?.ramMinGb ?? 2;
@@ -49,8 +66,6 @@ export function HomeView({
   const [ramSaving, setRamSaving] = useState(false);
   const [ramError, setRamError] = useState<string | null>(null);
 
-  // Keep the slider in sync with whichever world is selected (or with changes
-  // made from the Worlds editor).
   useEffect(() => {
     setRamError(null);
     setRamGb(selectedProfile?.ramGb ?? info?.ramDefaultGb ?? 4);
@@ -79,15 +94,26 @@ export function HomeView({
     }
   }
 
-  // Session hosting is wired in Phase 3; until then launch controls stay
-  // disabled even for a verified account (SPEC §4.2, §6 Phase 2).
+  const sessionActive = session.state !== "idle" && session.state !== "crashed";
+  const launchDisabled = !canLaunch || sessionActive || isStopping;
+
+  // Session hosting is gated behind Microsoft auth (Phase 2) and the Phase 3
+  // engine. Until the engine fully boots, launch controls stay disabled.
   const launchTitle = !selectedProfile
     ? "Select a world first"
     : accountChecking
       ? "Checking your Microsoft account…"
-      : !signedIn
-        ? "Sign in with Microsoft in Account to play"
-        : "Session hosting arrives in Phase 3";
+    : !signedIn
+      ? "Sign in with Microsoft in Account to play"
+      : session.state === "starting"
+        ? "Starting session…"
+        : session.state === "solo"
+          ? "Running Solo — click to stop"
+          : session.state === "online"
+            ? "Running Online — click to stop"
+            : isStopping
+              ? "Stopping session…"
+              : "Session hosting arrives in Phase 3";
 
   return (
     <section className="view active" data-view-panel="home">
@@ -175,30 +201,47 @@ export function HomeView({
 
         <div className="launch-actions">
           <div className="launch-buttons">
-            <button
-              className="btn-play"
-              type="button"
-              disabled
-              title={launchTitle}
-              onClick={() => selectedProfile && onLaunch("solo")}
-            >
-              <svg aria-hidden="true">
-                <use href="#i-play" />
-              </svg>
-              Play Solo
-            </button>
-            <button
-              className="btn-online"
-              type="button"
-              disabled
-              title={launchTitle}
-              onClick={() => selectedProfile && onLaunch("online")}
-            >
-              <svg aria-hidden="true">
-                <use href="#i-online" />
-              </svg>
-              Go Online
-            </button>
+            {sessionActive ? (
+              <button
+                className="btn-play"
+                type="button"
+                disabled={isStopping}
+                title={launchTitle}
+                onClick={() => void onStop()}
+              >
+                <svg aria-hidden="true">
+                  <use href="#i-close" />
+                </svg>
+                Stop Session
+              </button>
+            ) : (
+              <button
+                className="btn-play"
+                type="button"
+                disabled={launchDisabled}
+                title={launchTitle}
+                onClick={() => selectedProfile && onLaunch("solo")}
+              >
+                <svg aria-hidden="true">
+                  <use href="#i-play" />
+                </svg>
+                Play Solo
+              </button>
+            )}
+            {!sessionActive && (
+              <button
+                className="btn-online"
+                type="button"
+                disabled={launchDisabled}
+                title={launchTitle}
+                onClick={() => selectedProfile && onLaunch("online")}
+              >
+                <svg aria-hidden="true">
+                  <use href="#i-online" />
+                </svg>
+                Go Online
+              </button>
+            )}
           </div>
           {selectedProfile && !signedIn && (
             <button
@@ -231,7 +274,7 @@ export function HomeView({
             max={ramMax}
             step={1}
             value={Math.max(ramMin, Math.min(ramMax, ramGb))}
-            disabled={!selectedProfile || ramSaving}
+            disabled={!selectedProfile || ramSaving || sessionActive}
             style={{ ["--fill" as string]: `${Math.max(0, Math.min(100, ramFill))}%` }}
             aria-label="Memory allocation for the selected world"
             onChange={(e) => setRamGb(Number(e.target.value))}
@@ -247,14 +290,17 @@ export function HomeView({
               <span className="stat-sq teal" />
               <span id="ramAlloc">{ramGb} GB</span> allocated
             </span>
-            {ramError ? (
-              <span className="stat ram-error" role="alert" title={ramError}>
-                Save failed
-              </span>
+            {sessionActive ? (
+              <span className="stat">Session {session.state}</span>
             ) : (
               <span className="stat">Session idle</span>
             )}
           </div>
+          {ramError && (
+            <span className="stat ram-error" role="alert" title={ramError}>
+              Save failed
+            </span>
+          )}
         </div>
       </section>
 

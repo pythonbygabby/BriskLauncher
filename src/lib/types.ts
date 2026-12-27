@@ -66,4 +66,12 @@ export interface DeviceCodePrompt {
   message: string;
 }
 
+/** Snapshot of session state returned by Rust. */
+export interface SessionSnapshot {
+  state: "idle" | "starting" | "solo" | "online" | "stopping" | "crashed";
+  profile: string | null;
+  mode: string | null;
+  running: boolean;
+}
+
 export type ViewId = "home" | "worlds" | "mods" | "console" | "account" | "about";

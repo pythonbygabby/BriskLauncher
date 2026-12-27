@@ -8,12 +8,16 @@ pub mod core;
 
 use std::path::PathBuf;
 
+use tauri::{Emitter, Manager};
+
 /// State shared across Tauri commands.
 pub struct AppState {
     /// Root folder holding `profiles/`, `runtimes/`, `tools/` (spec §3).
     pub data_root: PathBuf,
     /// In-memory account session + Windows Credential Manager refresh token.
     pub auth: core::auth::AuthState,
+    /// Session state machine + server process handle (Phase 3).
+    pub session: core::server_manager::SessionManager,
 }
 
 /// Decide where the portable `data/` folder lives.
@@ -57,6 +61,26 @@ pub fn run() {
         .manage(AppState {
             data_root,
             auth: core::auth::AuthState::new(),
+            session: core::server_manager::SessionManager::new(),
+        })
+        .setup(|app| {
+            let app_handle = app.handle().clone();
+            let mut event_rx = app.state::<AppState>().session.take_event_rx();
+            tokio::spawn(async move {
+                while let Some(event) = event_rx.recv().await {
+                    match event {
+                        crate::core::server_manager::SessionEvent::StateChanged(state) => {
+                            let snapshot =
+                                crate::commands::session::SessionSnapshot::from(&state);
+                            let _ = app_handle.emit("session://state", &snapshot);
+                        }
+                        crate::core::server_manager::SessionEvent::LogLine(line) => {
+                            let _ = app_handle.emit("session://log", line);
+                        }
+                    }
+                }
+            });
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
@@ -72,6 +96,10 @@ pub fn run() {
             commands::profiles::list_world_snapshots,
             commands::profiles::list_world_covers,
             commands::profiles::remove_world_snapshot,
+            commands::session::get_session_state,
+            commands::session::start_session,
+            commands::session::stop_session,
+            commands::session::send_console_command,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brisk Launcher");
