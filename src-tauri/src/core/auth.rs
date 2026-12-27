@@ -1448,13 +1448,14 @@ mod tests {
     }
 
     #[test]
-    fn client_id_validation_requires_a_guid_and_rejects_the_placeholder() {
+    fn client_id_validation_accepts_real_guid_and_rejects_placeholder() {
         assert!(valid_client_id("11111111-2222-3333-4444-555555555555"));
+        assert!(valid_client_id("40799f6b-9ca8-460b-8dbe-a32bc882b8a2"));
         assert!(!valid_client_id("REPLACE_WITH_BRISK_ENTRA_CLIENT_ID"));
         assert!(!valid_client_id("not-a-guid"));
         assert!(!valid_client_id("11111111-2222-3333-4444-55555555555g"));
-        // The shipped constant is a placeholder until the Entra app is registered.
-        assert_eq!(microsoft_client_id(), Err(AuthError::NotConfigured));
+        // Brisk Launcher's registered Entra client ID is now configured.
+        assert_eq!(microsoft_client_id(), Ok("40799f6b-9ca8-460b-8dbe-a32bc882b8a2"));
         assert_eq!(AuthError::NotConfigured.to_string(), "Microsoft sign-in is not configured yet. Set MS_CLIENT_ID in src-tauri/src/constants.rs to the Brisk Launcher Entra application (client) ID.");
     }
 

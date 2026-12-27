@@ -38,7 +38,7 @@ pub const MAX_SNAPSHOTS_PER_WORLD: usize = 24;
 /// Replace the placeholder with the Application (client) ID from the Azure
 /// portal before shipping; `core::auth` refuses to start sign-in until this
 /// looks like a real GUID.
-pub const MS_CLIENT_ID: &str = "REPLACE_WITH_BRISK_ENTRA_CLIENT_ID";
+pub const MS_CLIENT_ID: &str = "40799f6b-9ca8-460b-8dbe-a32bc882b8a2";
 
 /// Microsoft identity platform endpoints for personal accounts (consumers).
 pub const MS_AUTHORIZE_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
