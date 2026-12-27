@@ -99,6 +99,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
             commands::app::open_external,
+            commands::allowlist::get_allowlist,
+            commands::allowlist::set_allowlist,
             commands::auth::get_account,
             commands::auth::sign_in,
             commands::auth::sign_out,
@@ -114,6 +116,9 @@ pub fn run() {
             commands::session::start_session,
             commands::session::stop_session,
             commands::session::send_console_command,
+            commands::session::get_bridge_status,
+            commands::session::link_bridge,
+            commands::session::unlink_bridge,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brisk Launcher");

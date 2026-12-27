@@ -47,6 +47,7 @@ Brisk Launcher authenticates players **exclusively** through the official Micros
 - Access tokens stay in memory (zeroized on drop); refresh tokens are persisted per Windows user in the Windows Credential Manager via the `keyring` crate.
 - Tokens, authorization codes, and refresh tokens are never written to logs, console views, crash reports, `profile.json`, or frontend state that could leak through a webview devtools/log.
 - The Fabric server always runs with `online-mode=true` and authenticates Java players against Mojang session servers; Bedrock players are authenticated by Geyser/Floodgate (`auth-type: floodgate`).
+- **Ownership is the only requirement, on every device and platform.** Java players need a Microsoft account that owns Minecraft: Java Edition (verified by `online-mode=true`). Bedrock players (mobile, console) sign in with Xbox Live on their own device and need only the account that owns Minecraft: Bedrock Edition — never a Java account, and no Java/Xbox account linking (`player-link.require-link: false`).
 - A profile cannot start a Solo or Online session without a valid, ownership-verified Microsoft account.
 
 **Prohibited (must not be implemented, stubbed, planned, or exposed in UI):**
@@ -426,7 +427,7 @@ Implement `core/minecraft/` (piston-meta version/asset/library installer with SH
 
 ### Phase 4: Automated Cross-Play Bridge (Geyser, Floodgate, Console Support)
 
-Implement `core/crossplay_setup.rs` to fetch `Geyser-Fabric`, `Floodgate-Fabric`, and `MCXboxBroadcast` on profile creation, run the initial silent boot to generate default configs, copy `key.pem`, and patch `config.yml` (`auth-type: floodgate`, `clone-remote-port: true`). Add the MCXboxBroadcast device-code linking flow (open Microsoft's device-login page, show the code in the UI, store the bridge link status, allow unlink). Ensure Solo sessions do not expose any bridge invites.
+Implement `core/crossplay_setup.rs` to fetch `Geyser-Fabric`, `Floodgate-Fabric`, and `MCXboxBroadcast` on profile creation, run the initial silent boot to generate default configs, copy `key.pem`, and patch `config.yml` (`auth-type: floodgate`, `clone-remote-port: true`). Patch Floodgate's `config.yml` so `player-link.require-link: false`: Bedrock players authenticate through Xbox Live and only need Minecraft: Bedrock Edition purchased — no Java account or account linking. Add the per-world player allowlist (`core/allowlist.rs`, `allowlist.json`): Java players are added to the server whitelist with `whitelist add`, Bedrock players through Floodgate's `fwhitelist add`; the host is always allowed, stale entries are removed at boot, and `white-list`/`enforce-whitelist` are written to `server.properties` (never `online-mode`). Add the MCXboxBroadcast device-code linking flow (open Microsoft's device-login page, show the code in the UI, store the bridge link status, allow unlink). Ensure Solo sessions do not expose any bridge invites.
 
 ### Phase 5: Built-In Modrinth Browser & Smart Mod Router
 

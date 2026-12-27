@@ -74,4 +74,28 @@ export interface SessionSnapshot {
   running: boolean;
 }
 
+/** One approved player. Java players own Minecraft: Java Edition; Bedrock
+ *  players (mobile/console) own Minecraft: Bedrock Edition and sign in with
+ *  Xbox Live — no Java account required. */
+export interface AllowEntry {
+  name: string;
+  platform: "java" | "bedrock";
+}
+
+/** Per-world player allowlist. When enabled, only these players (plus the
+ *  host) can join. */
+export interface Allowlist {
+  enabled: boolean;
+  entries: AllowEntry[];
+}
+
+/** MCXboxBroadcast bridge link status (Phase 4). */
+export interface BridgeLinkStatus {
+  linked: boolean;
+  deviceCode: string | null;
+  userCode: string | null;
+  verificationUri: string | null;
+  expiresAt: number | null;
+}
+
 export type ViewId = "home" | "worlds" | "mods" | "console" | "account" | "about";

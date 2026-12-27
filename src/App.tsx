@@ -2,18 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getAccount,
   getAppInfo,
+  getBridgeStatus,
   getSessionState,
+  linkBridge,
   listProfiles,
   listWorldCovers,
+  onBridgeStatus,
   onSessionLog,
   onSessionState,
   startSession,
   stopSession,
+  unlinkBridge,
   updateProfile,
 } from "./lib/ipc";
 import type {
   Account,
   AppInfo,
+  BridgeLinkStatus,
   Profile,
   SessionSnapshot,
   ViewId,
@@ -46,6 +51,13 @@ export default function App() {
   const [activeWorld, setActiveWorld] = useState<string | null>(null);
   const [worldsCreateSignal, setWorldsCreateSignal] = useState(0);
   const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeLinkStatus>({
+    linked: false,
+    deviceCode: null,
+    userCode: null,
+    verificationUri: null,
+    expiresAt: null,
+  });
 
   const refresh = useCallback(async () => {
     try {
@@ -85,15 +97,24 @@ export default function App() {
     }
   }, []);
 
+  const refreshBridge = useCallback(async () => {
+    try {
+      setBridgeStatus(await getBridgeStatus());
+    } catch {
+      // Bridge status may not be available yet; stay unlinked.
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
     void refreshAccount();
     void refreshSession();
+    void refreshBridge();
     getAppInfo()
       .then(setInfo)
       .catch(() => setInfo(null));
 
-    // Subscribe to live session state and log events.
+    // Subscribe to live session state, log, and bridge events.
     const unsubState = onSessionState((snapshot) => {
       setSession(snapshot);
     });
@@ -103,11 +124,15 @@ export default function App() {
         return next.slice(-500); // keep the last 500 lines
       });
     });
+    const unsubBridge = onBridgeStatus((status) => {
+      setBridgeStatus(status ?? { linked: false, deviceCode: null, userCode: null, verificationUri: null, expiresAt: null });
+    });
     return () => {
       unsubState();
       unsubLog();
+      unsubBridge();
     };
-  }, [refresh, refreshAccount, refreshSession]);
+  }, [refresh, refreshAccount, refreshSession, refreshBridge]);
 
   useEffect(() => {
     setActiveWorld((current) => {
@@ -172,6 +197,37 @@ export default function App() {
       ]);
     }
   }, []);
+
+  const handleLinkBridge = useCallback(async () => {
+    try {
+      await linkBridge();
+      // Refresh status after a moment to let the flow complete
+      setTimeout(() => void refreshBridge(), 1000);
+    } catch (err) {
+      setConsoleLogs((prev) => [
+        ...prev,
+        `[bridge] ${err instanceof Error ? err.message : String(err)}`,
+      ]);
+    }
+  }, [linkBridge, refreshBridge]);
+
+  const handleUnlinkBridge = useCallback(async () => {
+    try {
+      await unlinkBridge();
+      setBridgeStatus({
+        linked: false,
+        deviceCode: null,
+        userCode: null,
+        verificationUri: null,
+        expiresAt: null,
+      });
+    } catch (err) {
+      setConsoleLogs((prev) => [
+        ...prev,
+        `[bridge] ${err instanceof Error ? err.message : String(err)}`,
+      ]);
+    }
+  }, [unlinkBridge]);
 
   const detailForView = (): string => {
     if (view === "home") return activeWorld ?? "No world selected";
@@ -238,7 +294,13 @@ export default function App() {
           <ConsoleView session={session} logs={consoleLogs} />
         )}
         {view === "account" && (
-          <AccountView account={account} onAccountChange={setAccount} />
+          <AccountView
+            account={account}
+            bridgeStatus={bridgeStatus}
+            onAccountRefresh={refreshAccount}
+            onLinkBridge={handleLinkBridge}
+            onUnlinkBridge={handleUnlinkBridge}
+          />
         )}
         {view === "about" && <AboutView info={info} />}
       </main>

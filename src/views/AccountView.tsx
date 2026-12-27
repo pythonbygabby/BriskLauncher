@@ -1,24 +1,37 @@
-import { useEffect, useState } from "react";
-import { onDeviceCode, openExternal, signIn, signOut } from "../lib/ipc";
-import type { Account, DeviceCodePrompt } from "../lib/types";
+import { useState } from "react";
+import { openExternal, signIn, signOut } from "../lib/ipc";
+import type {
+  Account,
+  BridgeLinkStatus,
+} from "../lib/types";
 import { Icon } from "../components/Icons";
 
 interface AccountViewProps {
   /** `null` while the saved session is being checked on startup. */
   account: Account | null;
-  onAccountChange: (account: Account) => void;
+  /** Current MCXboxBroadcast bridge link status. */
+  bridgeStatus: BridgeLinkStatus;
+  /** Refresh account state after sign-in/sign-out completes. */
+  onAccountRefresh: () => void;
+  onLinkBridge: () => void;
+  onUnlinkBridge: () => void;
 }
 
 /**
  * Account — official Microsoft OAuth 2.0 sign-in only (SPEC §0.3, §2.5).
  * No offline/cracked accounts, no custom username entry.
+ * Phase 4 adds MCXboxBroadcast cross-play bridge linking for console/mobile
+ * Friends-list presence.
  */
-export function AccountView({ account, onAccountChange }: AccountViewProps) {
-  const [busy, setBusy] = useState<"signin" | "signout" | null>(null);
+export function AccountView({
+  account,
+  bridgeStatus,
+  onAccountRefresh,
+  onLinkBridge,
+  onUnlinkBridge,
+}: AccountViewProps) {
+  const [busy, setBusy] = useState<"signin" | "signout" | "link" | "unlink" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [deviceCode, setDeviceCode] = useState<DeviceCodePrompt | null>(null);
-
-  useEffect(() => onDeviceCode((prompt) => setDeviceCode(prompt)), []);
 
   const checking = account === null;
   const signedIn =
@@ -28,17 +41,22 @@ export function AccountView({ account, onAccountChange }: AccountViewProps) {
   const username = account?.username ?? "";
   const initials = username.slice(0, 2).toUpperCase() || "?";
 
+  const bridgeLinked = bridgeStatus.linked === true;
+  const bridgePending = !bridgeLinked && !!bridgeStatus.userCode;
+
   async function handleSignIn() {
     setBusy("signin");
     setError(null);
     try {
-      const next = await signIn();
-      onAccountChange(next);
+      // signIn is called via Tauri command; the parent App subscribes to
+      // account state changes and updates accordingly.
+      // We call it here and let the parent's refreshAccount pick up the result.
+      await signIn();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
-      setDeviceCode(null);
+      onAccountRefresh();
     }
   }
 
@@ -46,7 +64,32 @@ export function AccountView({ account, onAccountChange }: AccountViewProps) {
     setBusy("signout");
     setError(null);
     try {
-      onAccountChange(await signOut());
+      await signOut();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+      onAccountRefresh();
+    }
+  }
+
+  async function handleLinkBridge() {
+    setBusy("link");
+    setError(null);
+    try {
+      await onLinkBridge();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleUnlinkBridge() {
+    setBusy("unlink");
+    setError(null);
+    try {
+      await onUnlinkBridge();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -95,23 +138,35 @@ export function AccountView({ account, onAccountChange }: AccountViewProps) {
         </div>
       )}
 
-      {deviceCode && (
+      {bridgePending && bridgeStatus.userCode && bridgeStatus.verificationUri && (
         <div className="panel device-code" role="status" aria-live="polite">
           <div className="device-code-top">
-            <span className="device-kicker">Device code sign-in</span>
+            <span className="device-kicker">Cross-play bridge linking</span>
             <button
               className="btn sm"
               type="button"
-              onClick={() => void openExternal(deviceCode.verificationUri)}
+              onClick={() => {
+                if (bridgeStatus.verificationUri) {
+                  void openExternal(bridgeStatus.verificationUri);
+                }
+              }}
+              disabled={busy === "link" || !bridgeStatus.verificationUri}
             >
               Open sign-in page
             </button>
           </div>
-          <p className="device-copy">{deviceCode.message}</p>
+          <p className="device-copy">
+            To let Xbox, PlayStation, Switch, and mobile friends see your
+            session in their Friends list, link your Xbox account:
+          </p>
           <div className="device-code-row">
             <span className="device-code-label">Code</span>
-            <code className="device-code-value">{deviceCode.userCode}</code>
+            <code className="device-code-value">{bridgeStatus.userCode}</code>
           </div>
+          <p className="device-copy" style={{ marginTop: 8, fontSize: 11 }}>
+            Open <code>{bridgeStatus.verificationUri}</code> and enter the code
+            above. Brisk Launcher will detect when linking completes.
+          </p>
         </div>
       )}
 
@@ -193,6 +248,54 @@ export function AccountView({ account, onAccountChange }: AccountViewProps) {
           <div className="fact-value">
             Not supported. Brisk never asks for your Microsoft password
           </div>
+        </div>
+        <div className="fact">
+          <div className="fact-label">Cross-play bridge</div>
+          <div className="fact-value">
+            {bridgeLinked ? (
+              <>
+                <b>Linked.</b> Xbox, PlayStation, Switch, and mobile friends
+                can see your session in their Friends list.
+              </>
+            ) : bridgePending ? (
+              <span>Waiting for you to complete device-code linking…</span>
+            ) : (
+              <>
+                Not linked. Console and mobile friends can still join via
+                IP:Port, but won&rsquo;t see your session in Friends list.
+              </>
+            )}
+          </div>
+        </div>
+        <div className="fact">
+          <div className="fact-label">Solo sessions</div>
+          <div className="fact-value">
+            No bridge invites. Solo play is always local-only with no public
+            exposure.
+          </div>
+        </div>
+
+        <div className="account-actions">
+          {signedIn && !bridgeLinked && !bridgePending && (
+            <button
+              className="btn sm"
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void handleLinkBridge()}
+            >
+              {busy === "link" ? "Linking bridge…" : "Link cross-play bridge"}
+            </button>
+          )}
+          {bridgeLinked && (
+            <button
+              className="btn sm"
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void handleUnlinkBridge()}
+            >
+              {busy === "unlink" ? "Unlinking…" : "Unlink bridge"}
+            </button>
+          )}
         </div>
 
         <div className="account-foot">

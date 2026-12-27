@@ -2,12 +2,18 @@
 //!
 //! Flow: auth gate → Java 21 runtime → Fabric server jar → online-mode=true
 //! → start server → wait for "Done (" → launch Fabric client → Solo/Online.
+//! Also manages MCXboxBroadcast bridge linking (Phase 4).
 
-use serde::Serialize;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State};
+use tauri_plugin_opener::OpenerExt;
 
+use crate::core::allowlist;
 use crate::core::app_lock;
 use crate::core::auth;
+use crate::core::crossplay_setup;
 use crate::core::fabric;
 use crate::core::java_runtime;
 use crate::core::server_manager::{self, SessionState};
@@ -124,6 +130,21 @@ pub async fn start_session(
 
     let server_dir = server_manager::server_dir_for(&state.data_root, &profile);
 
+    // Enforce the world's allowlist before boot: `white-list`/`enforce-whitelist`
+    // live in server.properties, while `online-mode=true` stays untouched.
+    let profile_allowlist = allowlist::load_allowlist(&state.data_root, &profile);
+    if let Err(e) = allowlist::write_whitelist_properties(&server_dir, profile_allowlist.enabled) {
+        let _ = state.session.set_state(SessionState::Idle).await;
+        return Err(format!("Could not apply the player allowlist: {e}"));
+    }
+
+    // Re-apply cross-play config patches before every boot (idempotent; a
+    // no-op until the first boot has generated Geyser/Floodgate configs).
+    // Floodgate is pinned to require-link: false so Bedrock players only need
+    // Xbox Live + a purchased copy of Minecraft: Bedrock Edition — no Java
+    // account.
+    let _ = crossplay_setup::prepare_crossplay_configs(&server_dir);
+
     // Step 1: Ensure Java 21 runtime is installed.
     let _java_exe = match java_runtime::ensure_java_21(&state.data_root, &state.http_client).await
     {
@@ -154,10 +175,12 @@ pub async fn start_session(
 
     // Step 4: Create log channel and server manager.
     let (log_tx, mut log_rx) = tokio::sync::mpsc::unbounded_channel();
+    let server_dir_for_task = server_dir.clone();
     let server = state
         .session
         .get_or_create_server(&profile, server_dir, crate::constants::RAM_DEFAULT_GB, log_tx)
         .await;
+    let server_for_task = server.clone();
 
     // Record server PID placeholder in app lock.
     let _ = app_lock::record_pid(&state.data_root, app_lock::PidKind::Server, 0);
@@ -170,6 +193,7 @@ pub async fn start_session(
     let session_clone = state.session.clone();
     let data_root = state.data_root.clone();
     let mc_info = mc_info;
+    let profile_allowlist = profile_allowlist;
 
     // Spawn monitoring task: forward logs, detect server ready, launch client.
     tokio::spawn(async move {
@@ -177,6 +201,32 @@ pub async fn start_session(
             let _ = app_clone.emit("session://log", &line);
 
             if line.contains("ready — host can join") {
+                // Replay the allowlist before the host client connects: remove
+                // entries that were taken off the list, then add approved Java
+                // players (`whitelist add`) and Bedrock players through
+                // Floodgate (`fwhitelist add`, Xbox Live auth). The host is
+                // always allowed.
+                let host_username = mc_info.as_ref().map(|(_, username, _)| username.clone());
+                if profile_allowlist.enabled {
+                    let existing = std::fs::read_to_string(
+                        server_dir_for_task.join("whitelist.json"),
+                    )
+                    .unwrap_or_default();
+                    for cmd in allowlist::stale_whitelist_commands(
+                        &existing,
+                        &profile_allowlist,
+                        host_username.as_deref(),
+                    ) {
+                        let _ = server_for_task.send_command(&cmd).await;
+                    }
+                    for cmd in allowlist::session_whitelist_commands(
+                        &profile_allowlist,
+                        host_username.as_deref(),
+                    ) {
+                        let _ = server_for_task.send_command(&cmd).await;
+                    }
+                }
+
                 // Server is ready: launch the Fabric client.
                 if let Some((access_token, username, uuid)) = mc_info.as_ref() {
                     use crate::core::client_launcher::ClientLaunchParams;
@@ -262,4 +312,147 @@ pub async fn send_console_command(
     } else {
         Err("No server process is running.".into())
     }
+}
+
+/// Get the MCXboxBroadcast bridge link status.
+#[tauri::command]
+pub async fn get_bridge_status(state: State<'_, AppState>) -> Result<crate::core::crossplay_setup::BridgeLinkStatus, String> {
+    Ok(crate::core::crossplay_setup::load_bridge_status(&state.data_root))
+}
+
+/// Start MCXboxBroadcast device-code linking flow.
+/// Opens Microsoft's device-login page and returns the user code to display.
+#[tauri::command]
+pub async fn link_bridge(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<crate::core::crossplay_setup::BridgeLinkStatus, String> {
+    // Check if already linked
+    let existing = crate::core::crossplay_setup::load_bridge_status(&state.data_root);
+    if existing.linked {
+        return Ok(existing);
+    }
+
+    let client_id = crate::constants::MS_CLIENT_ID.trim();
+    if client_id == "REPLACE_WITH_BRISK_ENTRA_CLIENT_ID" || client_id.is_empty() {
+        return Err("Microsoft sign-in is not configured. Set MS_CLIENT_ID in src-tauri/src/constants.rs.".into());
+    }
+
+    // Start device-code flow with Microsoft
+    let response = state.http_client
+        .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(format!("client_id={}&scope=XboxLive.signin%20offline_access", client_id))
+        .send()
+        .await
+        .map_err(|e| format!("Could not start device-code flow: {e}"))?;
+
+    if !response.status().is_success() {
+        return Err("Microsoft rejected the device-code request. Please try again.".into());
+    }
+
+    #[derive(Deserialize)]
+    struct DeviceCodeResponse {
+        user_code: String,
+        device_code: String,
+        verification_uri: String,
+        expires_in: u64,
+        interval: u64,
+    }
+
+    let device: DeviceCodeResponse = response.json().await.map_err(|e| format!("{e}"))?;
+
+    let expires_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() + device.expires_in)
+        .unwrap_or(0);
+
+    let status = crate::core::crossplay_setup::BridgeLinkStatus {
+        linked: false,
+        device_code: Some(device.device_code.clone()),
+        user_code: Some(device.user_code.clone()),
+        verification_uri: Some(device.verification_uri.clone()),
+        expires_at: Some(expires_at),
+    };
+
+    // Save pending status
+    crate::core::crossplay_setup::save_bridge_status(&state.data_root, &status)?;
+
+    // Open the verification page in the system browser
+    let _ = app.opener().open_url(device.verification_uri.as_str(), None::<&str>);
+
+    // Poll for token completion in background
+    let app_clone = app.clone();
+    let data_root = state.data_root.clone();
+    let http_client = state.http_client.clone();
+    let device_code = device.device_code;
+    let expires_in = device.expires_in;
+    let interval = device.interval;
+
+    tokio::spawn(async move {
+        let start = SystemTime::now();
+        let deadline = start + Duration::from_secs(expires_in);
+        let mut wait_interval = Duration::from_secs(interval);
+
+        loop {
+            if SystemTime::now() > deadline {
+                let _ = app_clone.emit("bridge://status", &serde_json::json!({ "linked": false, "error": "expired" }));
+                break;
+            }
+
+            tokio::time::sleep(wait_interval).await;
+
+            let token_response = http_client
+                .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/token")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .body(format!(
+                    "client_id={}&grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code={}",
+                    client_id,
+                    device_code
+                ))
+                .send()
+                .await;
+
+            match token_response {
+                Ok(resp) if resp.status().is_success() => {
+                    // Token received - bridge is linked
+                    let linked_status = crate::core::crossplay_setup::BridgeLinkStatus {
+                        linked: true,
+                        device_code: None,
+                        user_code: None,
+                        verification_uri: None,
+                        expires_at: None,
+                    };
+                    let _ = crate::core::crossplay_setup::save_bridge_status(&data_root, &linked_status);
+                    let _ = app_clone.emit("bridge://status", &serde_json::json!({ "linked": true }));
+                    break;
+                }
+                Ok(resp) => {
+                    // Check for authorization_pending
+                    let body: serde_json::Value = resp.json().await.unwrap_or_default();
+                    let error = body.get("error").and_then(|v| v.as_str()).unwrap_or("");
+                    if error == "authorization_pending" {
+                        continue; // User hasn't completed yet
+                    } else if error == "slow_down" {
+                        wait_interval = Duration::from_secs(wait_interval.as_secs() + 5);
+                        continue;
+                    } else {
+                        // User declined or error
+                        let _ = crate::core::crossplay_setup::clear_bridge_status(&data_root);
+                        let _ = app_clone.emit("bridge://status", &serde_json::json!({ "linked": false }));
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    Ok(status)
+}
+
+/// Unlink MCXboxBroadcast bridge (clear stored link status).
+#[tauri::command]
+pub async fn unlink_bridge(state: State<'_, AppState>) -> Result<(), String> {
+    crate::core::crossplay_setup::clear_bridge_status(&state.data_root)
 }

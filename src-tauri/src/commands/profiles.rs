@@ -1,7 +1,10 @@
 //! Tauri command shims for World Profiles. No business logic here.
+//! Cross-play bridge jars are downloaded into the new profile's `server/mods/`
+//! during creation (spec Phase 4).
 
 use tauri::State;
 
+use crate::core::crossplay_setup;
 use crate::core::profile_manager::{
     self, NewProfileInput, Profile, UpdateProfileInput, WorldCover, WorldSnapshot,
 };
@@ -13,8 +16,23 @@ pub fn list_profiles(state: State<'_, AppState>) -> Result<Vec<Profile>, String>
 }
 
 #[tauri::command]
-pub fn create_profile(state: State<'_, AppState>, input: NewProfileInput) -> Result<Profile, String> {
-    profile_manager::create_profile(&state.data_root, input).map_err(|e| e.to_string())
+pub async fn create_profile(
+    state: State<'_, AppState>,
+    input: NewProfileInput,
+) -> Result<Profile, String> {
+    let profile = profile_manager::create_profile(&state.data_root, input).map_err(|e| e.to_string())?;
+
+    // Download cross-play bridge jars into the new profile's server/mods/
+    // only when the world actually has the cross-play bridge enabled.
+    if profile.crossplay_enabled {
+        let server_dir =
+            crate::core::server_manager::server_dir_for(&state.data_root, &profile.name);
+        let _result = crossplay_setup::download_crossplay_jars(&state.http_client, &server_dir)
+            .await
+            .map_err(|e| format!("Profile created but cross-play setup failed: {e}"))?;
+    }
+
+    Ok(profile)
 }
 
 #[tauri::command]

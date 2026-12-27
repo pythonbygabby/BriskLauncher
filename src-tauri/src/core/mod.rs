@@ -1,6 +1,8 @@
+pub mod allowlist;
 pub mod app_lock;
 pub mod auth;
 pub mod client_launcher;
+pub mod crossplay_setup;
 pub mod fabric;
 pub mod profile_manager;
 pub mod java_runtime;

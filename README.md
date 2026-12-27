@@ -48,7 +48,8 @@ Click **Stop Session** when you're done. The server saves cleanly, the tunnel cl
 
 - **Play Solo or Go Online — same world** — every session uses the Profile's own local server, so playing alone tonight and inviting friends tomorrow happens in one save. Go Online mid-session without restarting the world.
 - **Isolated World Profiles** — every world keeps its own saves, server config, Minecraft version, Fabric loader, RAM allocation, and mods in `data/profiles/<name>/`. Multiple worlds never collide.
-- **One-click cross-play** — automatic setup of Geyser-Fabric and Floodgate-Fabric, plus MCXboxBroadcast so console and mobile friends can join from their Friends lists.
+- **One-click cross-play** — automatic setup of Geyser-Fabric and Floodgate-Fabric, plus MCXboxBroadcast so console and mobile friends can join from their Friends lists. Bedrock players authenticate with Xbox Live on their own device and only need Minecraft: Bedrock Edition — no Java account required.
+- **Player allowlist** — per-world approved-player list that accepts both Java usernames and Xbox gamertags (mobile/console), enforced through the server whitelist and Floodgate's `fwhitelist`. Only approved players and the host can join; the host is always allowed.
 - **Zero port-forwarding** — bundled playit.gg agent with one-click **Copy Java Address** and **Copy Bedrock IP:Port** buttons.
 - **In-app Modrinth browser** — search Fabric mods for your exact Minecraft version, install and remove without touching folders.
 - **Cross-Play Safe Mode (on by default)** — flags mods that would break Bedrock/console players, routes server-side mods to the server and client-only mods (like Sodium or Iris) to your host client.
@@ -97,8 +98,8 @@ See [`SPEC.md`](./SPEC.md) for the full architecture, API references, build phas
 - [x] Phase 0 — Brand & legal baseline + toolchain
 - [x] Phase 1 - Tauri scaffold, UI shell & profile manager
 - [x] Phase 2 - Official Microsoft account system (Rust)
-- [ ] Phase 3 — Minecraft engine, server manager & Solo sessions
-- [ ] Phase 4 — Cross-play bridge (Geyser, Floodgate, MCXboxBroadcast)
+- [x] Phase 3 — Minecraft engine, server manager & Solo sessions
+- [x] Phase 4 — Cross-play bridge (Geyser, Floodgate, MCXboxBroadcast) + player allowlist
 - [ ] Phase 5 — Modrinth browser & smart mod router
 - [ ] Phase 6 — Tunneling, Go Online & `.exe` packaging
 
@@ -108,6 +109,7 @@ No public `.exe` is available yet. Watch this repository or the Releases page fo
 
 - Windows 10 or 11 (64-bit)
 - A legitimately owned Minecraft: Java Edition account signed in with Microsoft
+- Friends joining from mobile or console only need their own Xbox Live account that owns Minecraft: Bedrock Edition — no Java account or account linking is required
 - 4 GB RAM or more (allocatable per Profile, 2–16 GB)
 - A stable internet connection for online friends (the host's upload speed sets the experience)
 

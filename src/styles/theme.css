@@ -2127,3 +2127,64 @@ a.btn svg {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Player allowlist (edit world dialog)
+   ========================================================================== */
+
+.allowlist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--surface);
+}
+
+.allow-add-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.allow-add-row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.allow-add-row .allow-platform {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.allow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.allow-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tag);
+  background: var(--inset);
+}
+
+.allow-item .allow-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}

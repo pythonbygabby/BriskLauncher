@@ -12,7 +12,9 @@ import { listen } from "@tauri-apps/api/event";
 import { DISCLAIMER, LICENSE_URL, PROJECT_URL } from "./brand";
 import type {
   Account,
+  Allowlist,
   AppInfo,
+  BridgeLinkStatus,
   DeviceCodePrompt,
   NewProfileInput,
   Profile,
@@ -460,6 +462,91 @@ export function onSessionState(
 export function onSessionLog(handler: (line: string) => void): () => void {
   if (!isTauriRuntime()) return () => {};
   const unlisten = listen<string>("session://log", (event) => {
+    handler(event.payload);
+  });
+  return () => {
+    void unlisten.then((dispose) => dispose());
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Player allowlist                                                          */
+/* -------------------------------------------------------------------------- */
+
+const mockAllowlists = new Map<string, Allowlist>();
+
+/** Read a world's player allowlist. */
+export async function getAllowlist(profile: string): Promise<Allowlist> {
+  if (!isTauriRuntime()) {
+    return mockAllowlists.get(profile) ?? { enabled: false, entries: [] };
+  }
+  return invoke<Allowlist>("get_allowlist", { profile });
+}
+
+/** Validate and save a world's player allowlist. */
+export async function setAllowlist(
+  profile: string,
+  allowlist: Allowlist,
+): Promise<Allowlist> {
+  if (!isTauriRuntime()) {
+    const cleaned: Allowlist = {
+      enabled: allowlist.enabled,
+      entries: allowlist.entries.map((entry) => ({
+        ...entry,
+        platform: entry.platform === "bedrock" ? "bedrock" : "java",
+      })),
+    };
+    mockAllowlists.set(profile, cleaned);
+    return cleaned;
+  }
+  return invoke<Allowlist>("set_allowlist", { profile, allowlist });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  MCXboxBroadcast bridge linking (Phase 4)                                  */
+/* -------------------------------------------------------------------------- */
+
+const MOCK_BRIDGE_STATUS: BridgeLinkStatus = {
+  linked: false,
+  deviceCode: null,
+  userCode: null,
+  verificationUri: null,
+  expiresAt: null,
+};
+
+/** Get the MCXboxBroadcast bridge link status. */
+export async function getBridgeStatus(): Promise<BridgeLinkStatus> {
+  if (!isTauriRuntime()) return { ...MOCK_BRIDGE_STATUS };
+  return invoke<BridgeLinkStatus>("get_bridge_status");
+}
+
+/**
+ * Start the MCXboxBroadcast device-code linking flow.
+ * Opens Microsoft's device-login page and returns the status to display.
+ */
+export async function linkBridge(): Promise<BridgeLinkStatus> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Bridge linking is only available in the Brisk Launcher desktop app.",
+    );
+  }
+  return invoke<BridgeLinkStatus>("link_bridge");
+}
+
+/** Unlink the MCXboxBroadcast bridge (clear stored link status). */
+export async function unlinkBridge(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("unlink_bridge");
+}
+
+/**
+ * Subscribe to bridge status changes (`bridge://status` events from Rust).
+ */
+export function onBridgeStatus(
+  handler: (status: BridgeLinkStatus | null) => void,
+): () => void {
+  if (!isTauriRuntime()) return () => {};
+  const unlisten = listen<BridgeLinkStatus>("bridge://status", (event) => {
     handler(event.payload);
   });
   return () => {

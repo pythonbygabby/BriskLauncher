@@ -1,10 +1,18 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   addWorldSnapshot,
+  getAllowlist,
   listWorldSnapshots,
   removeWorldSnapshot,
+  setAllowlist,
 } from "../lib/ipc";
-import type { AppInfo, NewProfileInput, Profile, WorldSnapshot } from "../lib/types";
+import type {
+  AllowEntry,
+  AppInfo,
+  NewProfileInput,
+  Profile,
+  WorldSnapshot,
+} from "../lib/types";
 import { Icon } from "./Icons";
 
 interface ProfileModalProps {
@@ -52,7 +60,70 @@ export function ProfileModal({
   const [albumBusy, setAlbumBusy] = useState(false);
   const [albumError, setAlbumError] = useState<string | null>(null);
 
+  // Player allowlist (edit mode only — a profile must exist on disk first).
+  const [allowEnabled, setAllowEnabled] = useState(false);
+  const [allowEntries, setAllowEntries] = useState<AllowEntry[]>([]);
+  const [allowLoading, setAllowLoading] = useState(mode === "edit");
+  const [allowName, setAllowName] = useState("");
+  const [allowPlatform, setAllowPlatform] = useState<"java" | "bedrock">("java");
+  const [allowError, setAllowError] = useState<string | null>(null);
+
   const editProfileName = mode === "edit" ? profile?.name : undefined;
+
+  useEffect(() => {
+    if (!editProfileName) return;
+    let cancelled = false;
+    setAllowLoading(true);
+    setAllowError(null);
+    getAllowlist(editProfileName)
+      .then((list) => {
+        if (cancelled) return;
+        setAllowEnabled(list.enabled);
+        setAllowEntries(list.entries);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setAllowError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAllowLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [editProfileName]);
+
+  function handleAddAllowEntry() {
+    setAllowError(null);
+    const raw = allowName.trim();
+    if (!raw) {
+      setAllowError("Enter a player name or Xbox gamertag.");
+      return;
+    }
+    let name = raw;
+    if (allowPlatform === "bedrock") {
+      name = name.replace(/^\.+/, "").replace(/\s+/g, " ");
+      if (!/^[A-Za-z0-9 _-]{1,16}$/.test(name) || !/[A-Za-z0-9]/.test(name)) {
+        setAllowError("Bedrock gamertags are 1–16 letters, numbers, spaces, hyphens, or underscores.");
+        return;
+      }
+    } else if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) {
+      setAllowError("Java usernames are 1–16 letters, numbers, or underscores.");
+      return;
+    }
+    const duplicate = allowEntries.some(
+      (entry) =>
+        entry.platform === allowPlatform &&
+        entry.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (duplicate) {
+      setAllowError(`"${name}" is already on the allowlist.`);
+      return;
+    }
+    setAllowEntries((prev) => [...prev, { name, platform: allowPlatform }]);
+    setAllowName("");
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -92,6 +163,13 @@ export function ProfileModal({
     setBusy(true);
     setError(null);
     try {
+      // Save the allowlist before the profile update so a rename keeps it.
+      if (mode === "edit" && editProfileName) {
+        await setAllowlist(editProfileName, {
+          enabled: allowEnabled,
+          entries: allowEntries,
+        });
+      }
       await onSubmit({ name, mcVersion, fabricVersion, ramGb, crossplayEnabled: crossplay });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -250,6 +328,139 @@ export function ProfileModal({
             />
             <span className="switch" aria-hidden="true" />
           </label>
+
+          <div className="allowlist">
+            <div className="field-label-row">
+              <span className="field-label">Player allowlist</span>
+              <span className="value-badge">{allowEntries.length} approved</span>
+            </div>
+            <p className="field-hint">
+              When enabled, only approved players can join. Java players own
+              Minecraft: Java Edition and are verified by the server&rsquo;s
+              online-mode check. Bedrock players (mobile / console) sign in with
+              Xbox Live on their device and only need Minecraft: Bedrock Edition
+              — no Java account is required. You (the host) are always allowed.
+            </p>
+
+            {mode === "create" ? (
+              <p className="field-hint">
+                Create the world first, then edit it to choose approved players.
+              </p>
+            ) : allowLoading ? (
+              <div className="album-loading" aria-busy="true">
+                Loading allowlist…
+              </div>
+            ) : (
+              <>
+                <label className="toggle-row">
+                  <span>
+                    <span className="field-label">Require allowlist</span>
+                    <span className="field-hint">
+                      Reject anyone who is not on the list below (or the host).
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="switch-input"
+                    checked={allowEnabled}
+                    onChange={(e) => setAllowEnabled(e.target.checked)}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+
+                <div className="allow-add-row">
+                  <input
+                    className="input"
+                    value={allowName}
+                    onChange={(e) => setAllowName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddAllowEntry();
+                      }
+                    }}
+                    placeholder={
+                      allowPlatform === "bedrock"
+                        ? "Xbox gamertag"
+                        : "Java username"
+                    }
+                    maxLength={16}
+                    aria-label="Player name"
+                  />
+                  <select
+                    className="input allow-platform"
+                    value={allowPlatform}
+                    onChange={(e) =>
+                      setAllowPlatform(
+                        e.target.value === "bedrock" ? "bedrock" : "java",
+                      )
+                    }
+                    aria-label="Player platform"
+                  >
+                    <option value="java">Java Edition</option>
+                    <option value="bedrock">Bedrock · mobile / console</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={locked}
+                    onClick={handleAddAllowEntry}
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {allowEntries.length === 0 ? (
+                  <p className="field-hint">No approved players yet.</p>
+                ) : (
+                  <ul className="allow-list">
+                    {allowEntries.map((entry) => (
+                      <li
+                        key={`${entry.platform}:${entry.name}`}
+                        className="allow-item"
+                      >
+                        <span className="allow-name">{entry.name}</span>
+                        <span
+                          className={`tag${entry.platform === "bedrock" ? " teal" : ""}`}
+                        >
+                          <i />
+                          {entry.platform === "bedrock"
+                            ? "Bedrock · Xbox Live"
+                            : "Java · Microsoft"}
+                        </span>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={`Remove ${entry.name}`}
+                          title="Remove from allowlist"
+                          disabled={locked}
+                          onClick={() =>
+                            setAllowEntries((prev) =>
+                              prev.filter(
+                                (item) =>
+                                  !(
+                                    item.platform === entry.platform &&
+                                    item.name === entry.name
+                                  ),
+                              ),
+                            )
+                          }
+                        >
+                          <Icon id="i-close" size={9} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {allowError && (
+                  <div className="alert" role="alert">
+                    {allowError}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
 
           {mode === "edit" && (
             <div className="album">
