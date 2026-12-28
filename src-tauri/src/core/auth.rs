@@ -303,9 +303,10 @@ pub async fn begin_sign_in(client_id: &str) -> Result<PendingSignIn, AuthError> 
         .local_addr()
         .map_err(|_| AuthError::Internal("Could not read the local sign-in port."))?
         .port();
-    // Microsoft treats `http://localhost` as a loopback redirect with any
-    // port; the listener itself is bound to IPv4 loopback only.
-    let redirect_uri = format!("http://localhost:{port}/callback");
+    // Microsoft's loopback exception accepts `http://localhost` for any port
+    // on IPv4 loopback; the listener below captures the /callback path and
+    // auth code from the actual request regardless of port.
+    let redirect_uri = "http://localhost".to_string();
     let pkce = PkcePair::generate();
     let state = Zeroizing::new(random_token(24));
     let authorize_url = build_authorize_url(client_id, &redirect_uri, &state, &pkce.challenge)?;

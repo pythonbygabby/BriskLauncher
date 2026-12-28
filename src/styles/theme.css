@@ -2354,7 +2354,7 @@ a.btn svg {
   font-size: 13px;
   line-height: 1.7;
   color: var(--text-2);
-  margin: 0;
+  margin: 0 0 10px;
 }
 
 .firstrun-copy code {
@@ -2373,6 +2373,7 @@ a.btn svg {
   border: 1px solid var(--line);
   background: var(--inset);
   font-size: 12px;
+  margin-bottom: 10px;
 }
 
 .firstrun-small {
