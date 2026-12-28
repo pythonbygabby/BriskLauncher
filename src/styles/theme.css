@@ -2286,10 +2286,10 @@ a.btn svg {
    ========================================================================== */
 
 .firstrun-panel {
-  max-width: 720px;
+  max-width: 700px;
   max-height: 90vh;
   margin: 40px auto 0;
-  padding: 32px;
+  padding: 40px;
   border-radius: var(--r-outer);
   background: var(--card);
   border: 1px solid var(--line);
@@ -2300,8 +2300,9 @@ a.btn svg {
 .firstrun-header {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 24px;
+  gap: 16px;
+  margin-bottom: 32px;
+  justify-content: center;
 }
 
 .firstrun-mark {
@@ -2311,7 +2312,7 @@ a.btn svg {
 }
 
 .firstrun-title {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -2319,26 +2320,26 @@ a.btn svg {
 }
 
 .firstrun-version {
-  font-size: 11.5px;
+  margin-left: auto;
+  font-size: 11px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-  margin-left: auto;
+  margin-top: 4px;
 }
 
 .firstrun-body {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 32px;
   flex: 1 1 auto;
   overflow-y: auto;
-  margin-bottom: 0;
-  padding-bottom: 24px;
+  padding-bottom: 32px;
 }
 
 .firstrun-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .firstrun-section-title {
@@ -2347,14 +2348,14 @@ a.btn svg {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--text-2);
-  margin: 0;
+  margin: 0 0 4px 0;
 }
 
 .firstrun-copy {
   font-size: 13px;
   line-height: 1.7;
   color: var(--text-2);
-  margin: 0 0 10px;
+  margin: 0 0 12px 0;
 }
 
 .firstrun-copy code {
@@ -2367,19 +2368,18 @@ a.btn svg {
 }
 
 .firstrun-note {
-  margin-top: 6px;
+  margin-top: 8px;
   padding: 10px 12px;
   border-radius: var(--r-inner);
   border: 1px solid var(--line);
   background: var(--inset);
   font-size: 12px;
-  margin-bottom: 10px;
 }
 
 .firstrun-small {
   font-size: 11px;
   color: var(--text-3);
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .firstrun-small a {
@@ -2401,6 +2401,7 @@ a.btn svg {
   line-height: 1.7;
   border-left: 2px solid var(--orange);
   padding-left: 12px;
+  margin-bottom: 10px;
 }
 
 .firstrun-footer {
@@ -2408,8 +2409,9 @@ a.btn svg {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-top: 20px;
+  padding-top: 24px;
   border-top: 1px solid var(--line);
+  margin-top: auto;
 }
 
 .toggle-row {
@@ -2423,4 +2425,58 @@ a.btn svg {
 .toggle-row .field-label {
   font-size: 12px;
   line-height: 1.5;
+}
+
+.switch-input {
+  width: 30px;
+  height: 18px;
+  appearance: none;
+  border-radius: 9px;
+  background: var(--line-strong);
+  outline: none;
+  cursor: pointer;
+  position: relative;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.switch-input:checked {
+  background: var(--teal);
+}
+
+.switch-input:checked + .switch::before {
+  left: calc(100% - 12px);
+}
+
+.switch {
+  width: 30px;
+  height: 18px;
+  position: relative;
+  display: inline-block;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--card);
+  left: 3px;
+  top: 3px;
+  transition: transform var(--dur) var(--ease);
+}
+
+.btn.primary {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: var(--orange-ink);
+}
+
+.btn.primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--orange-hi);
 }
