@@ -2287,11 +2287,14 @@ a.btn svg {
 
 .firstrun-panel {
   max-width: 720px;
-  margin: 60px auto 0;
+  max-height: 90vh;
+  margin: 40px auto 0;
   padding: 32px;
   border-radius: var(--r-outer);
   background: var(--card);
   border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
 }
 
 .firstrun-header {
@@ -2326,7 +2329,10 @@ a.btn svg {
   display: flex;
   flex-direction: column;
   gap: 22px;
-  margin-bottom: 30px;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  margin-bottom: 0;
+  padding-bottom: 24px;
 }
 
 .firstrun-section {

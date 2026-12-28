@@ -53,7 +53,7 @@ export function FirstRunView({ info, onComplete }: FirstRunViewProps) {
               in Windows Credential Manager.
             </p>
             <p className="firstrun-copy firstrun-note">
-              <strong>Offline / "cracked" accounts are not supported.</strong>
+              <strong>Offline / "cracked" accounts are not supported.</strong>{' '}
               Brisk never asks for your Microsoft password, never generates
               offline UUIDs, and always runs the server with
               <code>online-mode=true</code>.
