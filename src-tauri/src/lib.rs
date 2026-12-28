@@ -95,29 +95,33 @@ pub fn run() {
             let mut event_rx = app.state::<AppState>().session.take_event_rx();
             let mut tunnel_log_rx = tunnel_log_rx;
 
-            // Tauri runs on a Tokio runtime, so we can spawn async tasks here.
-            tokio::runtime::Handle::current().spawn(async move {
-                // Forward session state and log events.
-                loop {
-                    tokio::select! {
-                        Some(event) = event_rx.recv() => {
-                            match event {
-                                crate::core::server_manager::SessionEvent::StateChanged(state) => {
-                                    let snapshot =
-                                        crate::commands::session::SessionSnapshot::from(&state);
-                                    let _ = app_handle.emit("session://state", &snapshot);
-                                }
-                                crate::core::server_manager::SessionEvent::LogLine(line) => {
-                                    let _ = app_handle.emit("session://log", line);
+            // Forward session state and log events on a dedicated thread with
+            // its own Tokio runtime, since .setup() runs before Tauri's async
+            // reactor is active on the main thread.
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Runtime::new().expect("Tokio runtime");
+                rt.block_on(async move {
+                    loop {
+                        tokio::select! {
+                            Some(event) = event_rx.recv() => {
+                                match event {
+                                    crate::core::server_manager::SessionEvent::StateChanged(state) => {
+                                        let snapshot =
+                                            crate::commands::session::SessionSnapshot::from(&state);
+                                        let _ = app_handle.emit("session://state", &snapshot);
+                                    }
+                                    crate::core::server_manager::SessionEvent::LogLine(line) => {
+                                        let _ = app_handle.emit("session://log", line);
+                                    }
                                 }
                             }
+                            Some(line) = tunnel_log_rx.recv() => {
+                                let _ = app_handle.emit("session://log", line);
+                            }
+                            else => break,
                         }
-                        Some(line) = tunnel_log_rx.recv() => {
-                            let _ = app_handle.emit("session://log", line);
-                        }
-                        else => break,
                     }
-                }
+                });
             });
 
             Ok(())
