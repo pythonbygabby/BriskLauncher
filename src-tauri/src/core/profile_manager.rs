@@ -22,6 +22,8 @@ use crate::constants::{
 pub const PROFILES_DIR: &str = "profiles";
 pub const PROFILE_FILE: &str = "profile.json";
 pub const SNAPSHOTS_DIR: &str = "snapshots";
+pub const SERVER_MODS_DIR: &str = "server/mods";
+pub const CLIENT_MODS_DIR: &str = "client_mods";
 
 /// A saved world profile as stored in `profile.json`.
 ///

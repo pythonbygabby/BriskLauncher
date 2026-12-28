@@ -431,7 +431,7 @@ Implement `core/crossplay_setup.rs` to fetch `Geyser-Fabric`, `Floodgate-Fabric`
 
 ### Phase 5: Built-In Modrinth Browser & Smart Mod Router
 
-Implement `core/modrinth_client.rs` (reqwest, descriptive User-Agent, facets filtering, version download, metadata-based server/client routing) and `src/views/ModBrowserView.tsx`. Add a search bar, version badge, **Cross-Play Safe Only** switch, and 1-click Install / Remove buttons that route jars to either `server/mods/` or `client_mods/`.
+Implemented `core/modrinth_client.rs` (reqwest, descriptive User-Agent, facets filtering, version download, metadata-based server/client routing) and `src/views/ModBrowserView.tsx`. Search bar, version badge, **Cross-Play Safe Only** switch, and 1-click Install / Remove buttons route jars to either `server/mods/` or `client_mods/`. Cross-play safety is assessed from Modrinth's `server_side`/`client_side` flags: server-side mods are safe for Bedrock/console friends, client-only mods are flagged unsafe. The `ModrinthClient` is also used by `commands/mods.rs` for search, version listing, install, remove, and list-installed operations.
 
 ### Phase 6: Online Tunneling (playit.gg), Go Online & Public Packaging
 

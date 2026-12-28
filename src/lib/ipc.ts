@@ -15,6 +15,9 @@ import type {
   Allowlist,
   AppInfo,
   BridgeLinkStatus,
+  InstalledMod,
+  ModSearchResult,
+  ModVersionResult,
   DeviceCodePrompt,
   NewProfileInput,
   Profile,
@@ -500,6 +503,80 @@ export async function setAllowlist(
     return cleaned;
   }
   return invoke<Allowlist>("set_allowlist", { profile, allowlist });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Modrinth mod browser & smart mod router (Phase 5)                         */
+/* -------------------------------------------------------------------------- */
+
+/** Search Modrinth for Fabric mods matching the query. */
+export async function searchMods(
+  query: string,
+  facets?: string[],
+): Promise<ModSearchResult[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<ModSearchResult[]>("search_mods", {
+    query,
+    facets: facets ?? [],
+  });
+}
+
+/** List available versions for a mod, filtered by game version and loader. */
+export async function getModVersions(
+  modId: string,
+  gameVersion: string,
+  loader: string,
+): Promise<ModVersionResult[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<ModVersionResult[]>("get_mod_versions", {
+    modId,
+    gameVersion,
+    loader,
+  });
+}
+
+/** Install a mod version file into a profile. Routes server/client automatically. */
+export async function installMod(
+  profile: string,
+  modId: string,
+  versionId: string,
+  fileIndex: number,
+  preferServer?: boolean,
+): Promise<InstalledMod> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Mod installation is only available in the Brisk Launcher desktop app.",
+    );
+  }
+  return invoke<InstalledMod>("install_mod", {
+    profile,
+    modId,
+    versionId,
+    fileIndex,
+    preferServer: preferServer ?? true,
+  });
+}
+
+/** Remove an installed mod from a profile. */
+export async function removeMod(
+  profile: string,
+  filename: string,
+  location: "server" | "client",
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("remove_mod", { profile, filename, location });
+}
+
+/** List installed mods for a profile. */
+export async function listInstalledMods(
+  profile: string,
+): Promise<InstalledMod[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<InstalledMod[]>("list_installed_mods", { profile });
 }
 
 /* -------------------------------------------------------------------------- */

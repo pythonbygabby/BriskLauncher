@@ -89,6 +89,45 @@ export interface Allowlist {
   entries: AllowEntry[];
 }
 
+/** A mod search result from Modrinth. */
+export interface ModSearchResult {
+  id: string;
+  title: string;
+  description: string;
+  iconUrl: string | null;
+  downloads: number;
+  followers: number;
+  categories: string[];
+  clientSide: boolean | null;
+  serverSide: boolean | null;
+  crossPlaySafety: "safe" | "unsafe" | "mixed";
+}
+
+/** One file in a Modrinth version. */
+export interface ModVersionFile {
+  url: string;
+  filename: string;
+  primary: boolean;
+  size: number;
+  hash: { sha1: string } | null;
+}
+
+/** A Modrinth version. */
+export interface ModVersionResult {
+  id: string;
+  versionNumber: string;
+  gameVersions: string[];
+  loaders: string[];
+  files: ModVersionFile[];
+}
+
+/** An installed mod on disk. */
+export interface InstalledMod {
+  filename: string;
+  location: "server" | "client";
+  size: number;
+}
+
 /** MCXboxBroadcast bridge link status (Phase 4). */
 export interface BridgeLinkStatus {
   linked: boolean;

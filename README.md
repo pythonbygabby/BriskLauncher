@@ -52,7 +52,7 @@ Click **Stop Session** when you're done. The server saves cleanly, the tunnel cl
 - **Player allowlist** — per-world approved-player list that accepts both Java usernames and Xbox gamertags (mobile/console), enforced through the server whitelist and Floodgate's `fwhitelist`. Only approved players and the host can join; the host is always allowed.
 - **Zero port-forwarding** — bundled playit.gg agent with one-click **Copy Java Address** and **Copy Bedrock IP:Port** buttons.
 - **In-app Modrinth browser** — search Fabric mods for your exact Minecraft version, install and remove without touching folders.
-- **Cross-Play Safe Mode (on by default)** — flags mods that would break Bedrock/console players, routes server-side mods to the server and client-only mods (like Sodium or Iris) to your host client.
+- **Cross-Play Safe Mode (on by default)** — flags mods that Bedrock/console friends can&rsquo;t use, routes server-side mods to `server/mods/` and client-only mods to `client_mods/`.
 - **Graceful saves** — closing Minecraft or stopping a session tells the server to save and shut down cleanly; a crash-recovery check cleans up stale processes on next launch.
 - **Official Microsoft sign-in only** — no passwords stored, no offline-mode shortcuts.
 - **Smooth and lightweight** — a native Rust backend with a modern Tauri/React interface: instant startup, small footprint, no bundled Python runtime.
@@ -100,7 +100,7 @@ See [`SPEC.md`](./SPEC.md) for the full architecture, API references, build phas
 - [x] Phase 2 - Official Microsoft account system (Rust)
 - [x] Phase 3 — Minecraft engine, server manager & Solo sessions
 - [x] Phase 4 — Cross-play bridge (Geyser, Floodgate, MCXboxBroadcast) + player allowlist
-- [ ] Phase 5 — Modrinth browser & smart mod router
+- [x] Phase 5 — Modrinth browser & smart mod router
 - [ ] Phase 6 — Tunneling, Go Online & `.exe` packaging
 
 No public `.exe` is available yet. Watch this repository or the Releases page for the first build.

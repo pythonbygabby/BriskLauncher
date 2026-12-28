@@ -289,7 +289,18 @@ export default function App() {
             onRefresh={refresh}
           />
         )}
-        {view === "mods" && <ModBrowserView />}
+        {view === "mods" && (
+          <ModBrowserView
+            profile={activeWorld ?? undefined}
+            mcVersion={
+              profiles.find((p) => p.name === activeWorld)?.mcVersion ??
+              info?.defaultMcVersion ??
+              "1.21.4"
+            }
+            canModify={session.state === "idle"}
+            onRefresh={refresh}
+          />
+        )}
         {view === "console" && (
           <ConsoleView session={session} logs={consoleLogs} />
         )}
