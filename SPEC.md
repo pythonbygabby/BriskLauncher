@@ -435,7 +435,7 @@ Implemented `core/modrinth_client.rs` (reqwest, descriptive User-Agent, facets f
 
 ### Phase 6: Online Tunneling (playit.gg), Go Online & Public Packaging
 
-Implement `core/tunnel_manager.rs` to manage `data/tools/playit.exe`, surface the claim link on first run, parse public TCP and UDP addresses, and implement **Go Online** / **Go Offline** mid-session without restarting the server. Populate one-click **Copy Java IP** and **Copy Bedrock IP:Port** buttons on the dashboard. Package with Tauri:
+Implemented `core/tunnel_manager.rs` to manage `data/tools/playit.exe`, surface the claim link on first run, parse public TCP and UDP addresses, and implement **Go Online** / **Go Offline** mid-session without restarting the server. One-click **Copy Java Address** and **Copy Bedrock IP:Port** buttons on the dashboard. `playit.exe` is downloaded on first use from the playit.gg GitHub releases. Tunnel process PID is tracked in `data/app.lock` for crash recovery.
 
 ```bat
 npm install

@@ -37,6 +37,36 @@ export function AboutView({ info }: { info: AppInfo | null }) {
             MIT License
           </button>
         </div>
+        <div className="about-rule" />
+        <div className="about-notices">
+          <h4 className="about-notices-title">Third-party notices</h4>
+          <p className="about-notice">
+            <strong>playit.gg</strong> — tunneling agent (playit.gg, MIT).
+            Used for zero-port-forward online sessions.{" "}
+            <a href="https://playit.gg/" rel="noopener noreferrer" target="_blank">
+              playit.gg
+            </a>
+          </p>
+          <p className="about-notice">
+            <strong>Geyser + Floodgate</strong> — Java↔Bedrock cross-play
+            (GeyserMC, LGPL/GPL). Used for console and mobile friends.
+          </p>
+          <p className="about-notice">
+            <strong>MCXboxBroadcast</strong> — Xbox Live Friends presence
+            (MCXboxBroadcast, MIT).
+          </p>
+          <p className="about-notice">
+            <strong>Fabric</strong> — Minecraft mod loader (Fabric, MIT).
+          </p>
+          <p className="about-notice">
+            <strong>Tauri · React · Vite · Modrinth</strong> — app framework,
+            UI library, build tool, and mod catalog.
+          </p>
+          <p className="about-notice">
+            Brisk Launcher does not distribute Minecraft game files. You must
+            own a legitimate copy of Minecraft on each platform you play.
+          </p>
+        </div>
         <div className="about-fine">
           © 2026 Gabriel E. Etok · Open source under the MIT License
         </div>

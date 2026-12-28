@@ -2,7 +2,8 @@
 //!
 //! Flow: auth gate → Java 21 runtime → Fabric server jar → online-mode=true
 //! → start server → wait for "Done (" → launch Fabric client → Solo/Online.
-//! Also manages MCXboxBroadcast bridge linking (Phase 4).
+//! Also manages MCXboxBroadcast bridge linking (Phase 4)
+//! and playit.gg tunnel Go Online / Go Offline (Phase 6).
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -19,6 +20,7 @@ use crate::core::fabric;
 use crate::core::java_runtime;
 use crate::core::profile_manager;
 use crate::core::server_manager::{self, SessionState};
+use crate::core::tunnel_manager::TunnelStatus;
 use crate::AppState;
 
 /// Snapshot of session state sent to the UI.
@@ -29,6 +31,8 @@ pub struct SessionSnapshot {
     pub profile: Option<String>,
     pub mode: Option<String>,
     pub running: bool,
+    /// Tunnel info (Phase 6).
+    pub tunnel: Option<TunnelStatus>,
 }
 
 impl From<&SessionState> for SessionSnapshot {
@@ -39,36 +43,42 @@ impl From<&SessionState> for SessionSnapshot {
                 profile: None,
                 mode: None,
                 running: false,
+                tunnel: None,
             },
             SessionState::Starting { profile, mode } => Self {
                 state: "starting".into(),
                 profile: Some(profile.clone()),
                 mode: Some(mode.clone()),
                 running: false,
+                tunnel: None,
             },
             SessionState::Solo { profile } => Self {
                 state: "solo".into(),
                 profile: Some(profile.clone()),
                 mode: Some("solo".into()),
                 running: true,
+                tunnel: None,
             },
             SessionState::Online { profile } => Self {
                 state: "online".into(),
                 profile: Some(profile.clone()),
                 mode: Some("online".into()),
                 running: true,
+                tunnel: None,
             },
             SessionState::Stopping => Self {
                 state: "stopping".into(),
                 profile: None,
                 mode: None,
                 running: true,
+                tunnel: None,
             },
             SessionState::Crashed { profile, tail: _ } => Self {
                 state: "crashed".into(),
                 profile: Some(profile.clone()),
                 mode: None,
                 running: false,
+                tunnel: None,
             },
         }
     }
@@ -205,6 +215,7 @@ pub async fn start_session(
     let mode_clone = mode.clone();
     let client_launcher = state.client_launcher.clone();
     let session_clone = state.session.clone();
+    let tunnel_clone = state.tunnel.clone();
     let data_root = state.data_root.clone();
     let http_client = state.http_client.clone();
     let mc_info = mc_info;
@@ -292,6 +303,22 @@ pub async fn start_session(
                         .await;
                 }
 
+                // Phase 6: start the tunnel for Online mode after the server
+                // is ready (it forwards to localhost:25565 / localhost:19132).
+                if mode_clone == "online" {
+                    if let Err(e) = tunnel_clone.clone().start().await {
+                        let _ = app_clone.emit(
+                            "session://log",
+                            &format!("[tunnel] failed to start: {e}"),
+                        );
+                    } else {
+                        let _ = app_clone.emit(
+                            "session://log",
+                            "[tunnel] playit.gg tunnel started — parsing public addresses…",
+                        );
+                    }
+                }
+
                 let _ = session_clone
                     .set_state(if mode_clone == "solo" {
                         SessionState::Solo {
@@ -307,14 +334,18 @@ pub async fn start_session(
         }
     });
 
-    let snapshot = SessionSnapshot::from(&state.session.state().await);
+    let mut snapshot = SessionSnapshot::from(&state.session.state().await);
+    snapshot.tunnel = Some(state.tunnel.status().await);
     Ok(snapshot)
 }
 
-/// Stop the running session.
+/// Stop the running session and any active tunnel.
 #[tauri::command]
 pub async fn stop_session(state: State<'_, AppState>) -> Result<SessionSnapshot, String> {
     state.session.set_state(SessionState::Stopping).await;
+
+    // Stop the tunnel if it's running (Go Offline on session stop).
+    let _ = state.tunnel.clone().stop().await;
 
     if let Some(server) = state.session.take_server().await {
         match server.stop().await {
@@ -349,6 +380,64 @@ pub async fn send_console_command(
     } else {
         Err("No server process is running.".into())
     }
+}
+
+/// Start the playit.gg tunnel for an already-running session (Go Online).
+/// Requires a server to be running (Solo or Online state).
+#[tauri::command]
+pub async fn go_online(state: State<'_, AppState>) -> Result<SessionSnapshot, String> {
+    let state_ = state.session.state().await;
+    if !matches!(state_, SessionState::Solo { .. } | SessionState::Online { .. }) {
+        return Err("No session is running. Start a world first.".into());
+    }
+
+    state.tunnel.clone().start().await?;
+
+    // Switch to Online mode now that the tunnel is active.
+    let profile = match &state_ {
+        SessionState::Solo { profile } => profile.clone(),
+        SessionState::Online { profile } => profile.clone(),
+        _ => return Err("Unexpected session state.".into()),
+    };
+    state
+        .session
+        .set_state(SessionState::Online { profile })
+        .await;
+
+    let mut snapshot = SessionSnapshot::from(&state.session.state().await);
+    snapshot.tunnel = Some(state.tunnel.status().await);
+    Ok(snapshot)
+}
+
+/// Stop the playit.gg tunnel and return to Solo mode (Go Offline).
+/// The server and host client keep running.
+#[tauri::command]
+pub async fn go_offline(state: State<'_, AppState>) -> Result<SessionSnapshot, String> {
+    let state_ = state.session.state().await;
+    if !matches!(state_, SessionState::Online { .. }) {
+        return Err("No online session to go offline from.".into());
+    }
+
+    state.tunnel.clone().stop().await?;
+
+    let profile = match &state_ {
+        SessionState::Online { profile } => profile.clone(),
+        _ => return Err("Unexpected session state.".into()),
+    };
+    state
+        .session
+        .set_state(SessionState::Solo { profile })
+        .await;
+
+    let mut snapshot = SessionSnapshot::from(&state.session.state().await);
+    snapshot.tunnel = Some(state.tunnel.status().await);
+    Ok(snapshot)
+}
+
+/// Get the current playit.gg tunnel status.
+#[tauri::command]
+pub async fn get_tunnel_status(state: State<'_, AppState>) -> Result<TunnelStatus, String> {
+    Ok(state.tunnel.status().await)
 }
 
 /// Get the MCXboxBroadcast bridge link status.

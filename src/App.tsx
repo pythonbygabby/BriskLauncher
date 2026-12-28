@@ -4,6 +4,9 @@ import {
   getAppInfo,
   getBridgeStatus,
   getSessionState,
+  getTunnelStatus,
+  goOffline,
+  goOnline,
   linkBridge,
   listProfiles,
   listWorldCovers,
@@ -21,6 +24,7 @@ import type {
   BridgeLinkStatus,
   Profile,
   SessionSnapshot,
+  TunnelStatus,
   ViewId,
   WorldCover,
 } from "./lib/types";
@@ -47,6 +51,7 @@ export default function App() {
     profile: null,
     mode: null,
     running: false,
+    tunnel: null,
   });
   const [activeWorld, setActiveWorld] = useState<string | null>(null);
   const [worldsCreateSignal, setWorldsCreateSignal] = useState(0);
@@ -57,6 +62,12 @@ export default function App() {
     userCode: null,
     verificationUri: null,
     expiresAt: null,
+  });
+  const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>({
+    running: false,
+    javaAddress: null,
+    bedrockAddress: null,
+    claimUrl: null,
   });
 
   const refresh = useCallback(async () => {
@@ -105,16 +116,25 @@ export default function App() {
     }
   }, []);
 
+  const refreshTunnel = useCallback(async () => {
+    try {
+      setTunnelStatus(await getTunnelStatus());
+    } catch {
+      // Tunnel status may not be available yet; stay offline.
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
     void refreshAccount();
     void refreshSession();
     void refreshBridge();
+    void refreshTunnel();
     getAppInfo()
       .then(setInfo)
       .catch(() => setInfo(null));
 
-    // Subscribe to live session state, log, and bridge events.
+    // Subscribe to live session state, log, bridge, and tunnel events.
     const unsubState = onSessionState((snapshot) => {
       setSession(snapshot);
     });
@@ -132,7 +152,7 @@ export default function App() {
       unsubLog();
       unsubBridge();
     };
-  }, [refresh, refreshAccount, refreshSession, refreshBridge]);
+  }, [refresh, refreshAccount, refreshSession, refreshBridge, refreshTunnel]);
 
   useEffect(() => {
     setActiveWorld((current) => {
@@ -229,6 +249,72 @@ export default function App() {
     }
   }, [unlinkBridge]);
 
+  const handleGoOnline = useCallback(async () => {
+    try {
+      const snapshot = await goOnline();
+      setSession(snapshot);
+      setTunnelStatus(snapshot.tunnel ?? {
+        running: false,
+        javaAddress: null,
+        bedrockAddress: null,
+        claimUrl: null,
+      });
+      // Poll tunnel status as playit parses addresses.
+      setTimeout(() => void refreshTunnel(), 2000);
+    } catch (err) {
+      setConsoleLogs((prev) => [
+        ...prev,
+        `[tunnel] ${err instanceof Error ? err.message : String(err)}`,
+      ]);
+    }
+  }, [goOnline, refreshTunnel]);
+
+  const handleGoOffline = useCallback(async () => {
+    try {
+      const snapshot = await goOffline();
+      setSession(snapshot);
+      setTunnelStatus({
+        running: false,
+        javaAddress: null,
+        bedrockAddress: null,
+        claimUrl: null,
+      });
+    } catch (err) {
+      setConsoleLogs((prev) => [
+        ...prev,
+        `[tunnel] ${err instanceof Error ? err.message : String(err)}`,
+      ]);
+    }
+  }, [goOffline]);
+
+  const handleCopyJavaAddress = useCallback(async () => {
+    const addr = tunnelStatus.javaAddress;
+    if (!addr) return;
+    try {
+      await navigator.clipboard.writeText(addr);
+      setConsoleLogs((prev) => [
+        ...prev,
+        `[clipboard] Copied Java address: ${addr}`,
+      ]);
+    } catch {
+      // Clipboard may not be available.
+    }
+  }, [tunnelStatus.javaAddress]);
+
+  const handleCopyBedrockAddress = useCallback(async () => {
+    const addr = tunnelStatus.bedrockAddress;
+    if (!addr) return;
+    try {
+      await navigator.clipboard.writeText(addr);
+      setConsoleLogs((prev) => [
+        ...prev,
+        `[clipboard] Copied Bedrock address: ${addr}`,
+      ]);
+    } catch {
+      // Clipboard may not be available.
+    }
+  }, [tunnelStatus.bedrockAddress]);
+
   const detailForView = (): string => {
     if (view === "home") return activeWorld ?? "No world selected";
     if (view === "worlds") return `${profiles.length} local profiles`;
@@ -266,6 +352,7 @@ export default function App() {
             info={info}
             account={account}
             session={session}
+            tunnelStatus={tunnelStatus}
             activeWorld={activeWorld}
             onSelectWorld={setActiveWorld}
             onCreateWorld={handleCreateWorld}
@@ -273,8 +360,14 @@ export default function App() {
             onOpenAccount={handleOpenAccount}
             onLaunch={handleLaunch}
             onStop={handleStop}
+            onGoOnline={handleGoOnline}
+            onGoOffline={handleGoOffline}
+            onCopyJavaAddress={handleCopyJavaAddress}
+            onCopyBedrockAddress={handleCopyBedrockAddress}
             onRamChange={handleRamChange}
             canLaunch={signedIn && session.state === "idle"}
+            canGoOnline={session.state === "solo"}
+            canGoOffline={session.state === "online" && tunnelStatus.running}
             isStopping={session.state === "stopping"}
           />
         )}

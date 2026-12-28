@@ -18,10 +18,11 @@ import type {
   InstalledMod,
   ModSearchResult,
   ModVersionResult,
+  SessionSnapshot,
+  TunnelStatus,
   DeviceCodePrompt,
   NewProfileInput,
   Profile,
-  SessionSnapshot,
   UpdateProfileInput,
   WorldCover,
   WorldSnapshot,
@@ -404,6 +405,7 @@ export async function getSessionState(): Promise<SessionSnapshot> {
       profile: null,
       mode: null,
       running: false,
+      tunnel: null,
     };
   }
   return invoke<SessionSnapshot>("get_session_state");
@@ -433,6 +435,7 @@ export async function stopSession(): Promise<SessionSnapshot> {
       profile: null,
       mode: null,
       running: false,
+      tunnel: null,
     };
   }
   return invoke<SessionSnapshot>("stop_session");
@@ -577,6 +580,43 @@ export async function listInstalledMods(
 ): Promise<InstalledMod[]> {
   if (!isTauriRuntime()) return [];
   return invoke<InstalledMod[]>("list_installed_mods", { profile });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  playit.gg tunnel & Go Online / Go Offline (Phase 6)                       */
+/* -------------------------------------------------------------------------- */
+
+/** Start the tunnel for an already-running session (Go Online). */
+export async function goOnline(): Promise<SessionSnapshot> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Go Online is only available in the Brisk Launcher desktop app.",
+    );
+  }
+  return invoke<SessionSnapshot>("go_online");
+}
+
+/** Stop the tunnel and return to Solo mode (Go Offline). */
+export async function goOffline(): Promise<SessionSnapshot> {
+  if (!isTauriRuntime()) {
+    throw new Error(
+      "Go Offline is only available in the Brisk Launcher desktop app.",
+    );
+  }
+  return invoke<SessionSnapshot>("go_offline");
+}
+
+/** Get the current tunnel status. */
+export async function getTunnelStatus(): Promise<TunnelStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      running: false,
+      javaAddress: null,
+      bedrockAddress: null,
+      claimUrl: null,
+    };
+  }
+  return invoke<TunnelStatus>("get_tunnel_status");
 }
 
 /* -------------------------------------------------------------------------- */

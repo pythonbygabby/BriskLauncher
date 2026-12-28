@@ -4,6 +4,7 @@ import type {
   AppInfo,
   Profile,
   SessionSnapshot,
+  TunnelStatus,
   WorldCover,
 } from "../lib/types";
 import { WorldCoverImage } from "../components/WorldCoverImage";
@@ -14,6 +15,8 @@ interface HomeViewProps {
   info: AppInfo | null;
   account: Account | null;
   session: SessionSnapshot;
+  /** Tunnel status (Phase 6). */
+  tunnelStatus: TunnelStatus;
   activeWorld: string | null;
   onSelectWorld: (profileName: string) => void;
   /** Navigate to Worlds and open the create-world dialog. */
@@ -26,10 +29,22 @@ interface HomeViewProps {
   onLaunch: (mode: "solo" | "online") => void;
   /** Stop the running session. */
   onStop: () => void;
-  /** Persist a new RAM allocation for a world profile. */
-  onRamChange: (profileName: string, ramGb: number) => Promise<void>;
+  /** Start the tunnel (Go Online) mid-session. */
+  onGoOnline: () => void;
+  /** Stop the tunnel and return to Solo (Go Offline). */
+  onGoOffline: () => void;
+  /** Copy the public Java tunnel address to the clipboard. */
+  onCopyJavaAddress: () => void;
+  /** Copy the public Bedrock tunnel address:port to the clipboard. */
+  onCopyBedrockAddress: () => void;
   /** Launch controls are enabled only when signed in and idle. */
   canLaunch: boolean;
+  /** Persist a new RAM allocation for a world profile. */
+  onRamChange: (profileName: string, ramGb: number) => Promise<void>;
+  /** Go Online is allowed (session is Solo). */
+  canGoOnline: boolean;
+  /** Go Offline is allowed (session is Online + tunnel running). */
+  canGoOffline: boolean;
   /** A stop is in progress. */
   isStopping: boolean;
 }
@@ -45,6 +60,7 @@ export function HomeView({
   info,
   account,
   session,
+  tunnelStatus,
   activeWorld,
   onSelectWorld,
   onCreateWorld,
@@ -52,8 +68,14 @@ export function HomeView({
   onOpenAccount,
   onLaunch,
   onStop,
+  onGoOnline,
+  onGoOffline,
+  onCopyJavaAddress,
+  onCopyBedrockAddress,
   onRamChange,
   canLaunch,
+  canGoOnline,
+  canGoOffline,
   isStopping,
 }: HomeViewProps) {
   const selectedProfile = profiles.find((p) => p.name === activeWorld) ?? null;
@@ -202,18 +224,92 @@ export function HomeView({
         <div className="launch-actions">
           <div className="launch-buttons">
             {sessionActive ? (
-              <button
-                className="btn-play"
-                type="button"
-                disabled={isStopping}
-                title={launchTitle}
-                onClick={() => void onStop()}
-              >
-                <svg aria-hidden="true">
-                  <use href="#i-close" />
-                </svg>
-                Stop Session
-              </button>
+              <>
+                <button
+                  className="btn-play"
+                  type="button"
+                  disabled={isStopping}
+                  title={launchTitle}
+                  onClick={() => void onStop()}
+                >
+                  <svg aria-hidden="true">
+                    <use href="#i-close" />
+                  </svg>
+                  Stop Session
+                </button>
+                {session.state === "solo" && canGoOnline && (
+                  <button
+                    className="btn-online"
+                    type="button"
+                    disabled={isStopping}
+                    title="Open the playit.gg tunnel so friends can join"
+                    onClick={onGoOnline}
+                  >
+                    <svg aria-hidden="true">
+                      <use href="#i-online" />
+                    </svg>
+                    Go Online
+                  </button>
+                )}
+                {session.state === "online" && canGoOffline && (
+                  <button
+                    className="btn-online"
+                    type="button"
+                    disabled={isStopping}
+                    title="Close the tunnel and return to Solo"
+                    onClick={onGoOffline}
+                  >
+                    <svg aria-hidden="true">
+                      <use href="#i-close" />
+                    </svg>
+                    Go Offline
+                  </button>
+                )}
+                {tunnelStatus.running && (
+                  <>
+                    <div className="tunnel-copy">
+                      <button
+                        className="btn sm"
+                        type="button"
+                        disabled={!tunnelStatus.javaAddress}
+                        onClick={onCopyJavaAddress}
+                        title="Copy Java tunnel address to clipboard"
+                      >
+                        <svg aria-hidden="true"><use href="#i-copy" /></svg>
+                        {tunnelStatus.javaAddress ? "Copy Java Address" : "…"}
+                      </button>
+                      <button
+                        className="btn sm"
+                        type="button"
+                        disabled={!tunnelStatus.bedrockAddress}
+                        onClick={onCopyBedrockAddress}
+                        title="Copy Bedrock IP:Port to clipboard"
+                      >
+                        <svg aria-hidden="true"><use href="#i-copy" /></svg>
+                        {tunnelStatus.bedrockAddress ? "Copy Bedrock IP:Port" : "…"}
+                      </button>
+                    </div>
+                    {tunnelStatus.claimUrl && (
+                      <div className="tunnel-claim">
+                        <span className="tunnel-claim-label">First time?</span>
+                        <a
+                          href={tunnelStatus.claimUrl}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (tunnelStatus.claimUrl) {
+                              void window.open(tunnelStatus.claimUrl, "_blank");
+                            }
+                          }}
+                        >
+                          Claim your tunnel at playit.gg
+                        </a>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
             ) : (
               <button
                 className="btn-play"

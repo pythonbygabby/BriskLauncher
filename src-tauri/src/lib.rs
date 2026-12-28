@@ -21,6 +21,8 @@ pub struct AppState {
     pub session: Arc<core::server_manager::SessionManager>,
     /// Fabric client launcher for host auto-join (Phase 3).
     pub client_launcher: Arc<core::client_launcher::ClientLauncher>,
+    /// playit.gg tunnel process manager (Phase 6).
+    pub tunnel: Arc<core::tunnel_manager::TunnelManager>,
     /// HTTP client for downloads (Java runtime, Fabric server jar, version JSON).
     pub http_client: reqwest::Client,
 }
@@ -68,6 +70,16 @@ pub fn run() {
         .build()
         .expect("Failed to create HTTP client");
 
+    // Log channel for tunnel output, forwarded to session://log events.
+    let (tunnel_log_tx, tunnel_log_rx) =
+        tokio::sync::mpsc::unbounded_channel::<String>();
+
+    let tunnel = core::tunnel_manager::TunnelManager::new(
+        data_root.clone(),
+        http_client.clone(),
+        tunnel_log_tx,
+    );
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
@@ -75,22 +87,33 @@ pub fn run() {
             auth: core::auth::AuthState::new(),
             session: Arc::new(core::server_manager::SessionManager::new()),
             client_launcher: core::client_launcher::ClientLauncher::new(),
+            tunnel: Arc::clone(&tunnel),
             http_client,
         })
-        .setup(|app| {
+        .setup(move |app| {
             let app_handle = app.handle().clone();
             let mut event_rx = app.state::<AppState>().session.take_event_rx();
+            let mut tunnel_log_rx = tunnel_log_rx;
             tokio::spawn(async move {
-                while let Some(event) = event_rx.recv().await {
-                    match event {
-                        crate::core::server_manager::SessionEvent::StateChanged(state) => {
-                            let snapshot =
-                                crate::commands::session::SessionSnapshot::from(&state);
-                            let _ = app_handle.emit("session://state", &snapshot);
+                // Forward session state and log events.
+                loop {
+                    tokio::select! {
+                        Some(event) = event_rx.recv() => {
+                            match event {
+                                crate::core::server_manager::SessionEvent::StateChanged(state) => {
+                                    let snapshot =
+                                        crate::commands::session::SessionSnapshot::from(&state);
+                                    let _ = app_handle.emit("session://state", &snapshot);
+                                }
+                                crate::core::server_manager::SessionEvent::LogLine(line) => {
+                                    let _ = app_handle.emit("session://log", line);
+                                }
+                            }
                         }
-                        crate::core::server_manager::SessionEvent::LogLine(line) => {
+                        Some(line) = tunnel_log_rx.recv() => {
                             let _ = app_handle.emit("session://log", line);
                         }
+                        else => break,
                     }
                 }
             });
@@ -124,6 +147,9 @@ pub fn run() {
             commands::session::get_bridge_status,
             commands::session::link_bridge,
             commands::session::unlink_bridge,
+            commands::session::go_online,
+            commands::session::go_offline,
+            commands::session::get_tunnel_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brisk Launcher");

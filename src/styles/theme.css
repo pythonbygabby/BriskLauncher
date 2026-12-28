@@ -2188,3 +2188,95 @@ a.btn svg {
   font-variant-numeric: tabular-nums;
   font-size: 12px;
 }
+
+/* ==========================================================================
+   Tunnel copy buttons (Phase 6)
+   ========================================================================== */
+
+.tunnel-copy {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.tunnel-copy .btn.sm {
+  flex: 1 1 auto;
+  min-width: 140px;
+}
+
+.tunnel-copy .btn.sm:disabled {
+  opacity: 0.5;
+}
+
+.tunnel-claim {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-inner);
+  border: 1px solid var(--line);
+  background: var(--inset);
+  font-size: 12px;
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tunnel-claim-label {
+  font-weight: 600;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.tunnel-claim a {
+  color: var(--orange);
+  text-decoration: underline;
+  font-size: 11.5px;
+}
+
+.tunnel-claim a:hover {
+  color: var(--orange-hi);
+}
+
+/* ==========================================================================
+   About third-party notices (Phase 6)
+   ========================================================================== */
+
+.about-notices {
+  max-width: 760px;
+  margin-top: 18px;
+}
+
+.about-notices-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 0 0 10px;
+  padding-left: 16px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.about-notice {
+  margin: 0 0 8px;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.about-notice strong {
+  color: var(--text);
+}
+
+.about-notice a {
+  color: var(--orange);
+  text-decoration: underline;
+}
+
+.about-notice a:hover {
+  color: var(--orange-hi);
+}

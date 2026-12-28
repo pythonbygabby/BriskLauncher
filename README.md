@@ -26,7 +26,9 @@ Minecraft is at its best when everyone is in the same world. In practice, that's
 **Brisk Launcher removes that whole conversation.** You save a world as a Profile, then choose how you want to play:
 
 - **Play Solo** — one click boots your world and drops you in. No tunnel, no invites, nobody else can join. Just you, your mods, and your world.
-- **Go Online** — already playing solo and friends want in? One click opens the tunnel and cross-play bridge without restarting the world.
+- **Go Online** — already playing solo and friends want in? One click starts the playit.gg tunnel without restarting the world. Share the copied Java address or Bedrock IP:Port.
+- **Go Offline** — close the tunnel and return to Solo while the world keeps running.
+- **Copy Java Address / Copy Bedrock IP:Port** — one-click copy buttons on the dashboard when the tunnel is active.
 - **Start Online** — the one-click version for when everyone's already waiting.
 
 Behind the scenes, Brisk Launcher spins up an isolated Fabric server for that world on your PC (nothing runs in the cloud), opens a secure internet tunnel when you go online, brings your Java client straight into the world, and lets Xbox, PlayStation, Switch, and mobile friends join through their Friends list or a simple IP:Port.
@@ -101,7 +103,7 @@ See [`SPEC.md`](./SPEC.md) for the full architecture, API references, build phas
 - [x] Phase 3 — Minecraft engine, server manager & Solo sessions
 - [x] Phase 4 — Cross-play bridge (Geyser, Floodgate, MCXboxBroadcast) + player allowlist
 - [x] Phase 5 — Modrinth browser & smart mod router
-- [ ] Phase 6 — Tunneling, Go Online & `.exe` packaging
+- [x] Phase 6 — Tunneling, Go Online & `.exe` packaging
 
 No public `.exe` is available yet. Watch this repository or the Releases page for the first build.
 

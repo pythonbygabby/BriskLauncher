@@ -72,6 +72,8 @@ export interface SessionSnapshot {
   profile: string | null;
   mode: string | null;
   running: boolean;
+  /** Tunnel status (Phase 6). */
+  tunnel: TunnelStatus | null;
 }
 
 /** One approved player. Java players own Minecraft: Java Edition; Bedrock
@@ -126,6 +128,14 @@ export interface InstalledMod {
   filename: string;
   location: "server" | "client";
   size: number;
+}
+
+/** playit.gg tunnel status (Phase 6). */
+export interface TunnelStatus {
+  running: boolean;
+  javaAddress: string | null;
+  bedrockAddress: string | null;
+  claimUrl: string | null;
 }
 
 /** MCXboxBroadcast bridge link status (Phase 4). */
