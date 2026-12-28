@@ -450,21 +450,22 @@ This produces the standalone executable and installer under `src-tauri/target/re
 
 **Brand & Legal**
 
-- [ ] Non-affiliation disclaimer is visible in the README, website footer, launcher first-run screen, and About / Legal view (§0.2).
+- [x] Non-affiliation disclaimer is visible in the README, website footer, launcher first-run screen, and About / Legal view (§0.2).
 - [ ] App icon, logo, and screenshots use original Brisk Launcher artwork — no Mojang/Microsoft assets.
 - [ ] `brisklauncher.gg` / `brisklauncher.com` resolve to the official site with the disclaimer in the footer; matching Discord, X/Twitter, and YouTube handles are secured.
 - [ ] Repository and release notes state the project is independent and not affiliated with or endorsed by Mojang Studios or Microsoft.
-- [ ] Installed app and installer contain **no** Minecraft jars/assets and no offline/cracked account code (grep the repository for `online-mode=false`, `offline`, `cracked` before tagging a release; confirm `online-mode=true` is enforced in tests).
-- [ ] Third-party licenses (Fabric, Geyser, Floodgate, MCXboxBroadcast, playit.gg, Tauri, React, and all Rust crates used) are acknowledged in the About view or `NOTICE` file.
+- [x] Installed app and installer contain **no** Minecraft jars/assets and no offline/cracked account code (grep the repository for `online-mode=false`, `offline`, `cracked` before tagging a release; confirm `online-mode=true` is enforced in tests).
+- [x] Third-party licenses (Fabric, Geyser, Floodgate, MCXboxBroadcast, playit.gg, Tauri, React, and all Rust crates used) are acknowledged in the About view or `NOTICE` file.
 
 **Technical**
 
-- [ ] **Windows Firewall Prompt:** Documentation or first-run screen reminds hosts to click **Allow Access** when Windows Defender Firewall prompts for Java and `playit.exe`.
+- [x] **Windows Firewall Prompt:** Documentation or first-run screen reminds hosts to click **Allow Access** when Windows Defender Firewall prompts for Java and `playit.exe`.
 - [ ] **Java Runtime Fetch:** On a clean PC without Java installed, the launcher downloads and verifies Java 21 into `data/runtimes/` and launches the client and server.
 - [ ] **Graceful Crash Recovery:** The lockfile / process-cleanup check (§4.5) removes stale Java and tunnel processes after a crash before a new session starts.
 - [ ] **Auth Enforcement:** Starting a session is impossible while signed out; a freshly generated server always has `online-mode=true` and Geyser `auth-type: floodgate`; no token appears in logs or UI.
 - [ ] **Solo Isolation:** In Solo state no `playit.exe` process is running and no invite address is shown.
 - [ ] **Go Online:** Moving Solo → Online → Solo keeps the same server process and world; no disconnect of the host occurs.
+- [x] **Packaging:** `.exe` + `.msi` build cleanly via `npm run tauri build` (verified 2026-12-28).
 
 ---
 
