@@ -1600,4 +1600,92 @@ mod tests {
         assert!(store.load().unwrap().is_none());
         assert_eq!(current_account(&state), Account::signed_out());
     }
+
+    /// Compliance: `enforce_online_mode` must NEVER emit `online-mode=false`,
+    /// even with adversarial input (case variants, duplicates, junk values).
+    #[test]
+    fn online_mode_never_emits_false_under_any_input() {
+        let cases = [
+            "online-mode=false\n",
+            "ONLINE-MODE=FALSE\n",
+            "Online-Mode=False\n",
+            "online-mode=0\n",
+            "online-mode=off\n",
+            "online-mode=   \n",
+            "online-mode=false # comment\n",
+            "  online-mode=false  \n",
+            "online-mode=true\nonline-mode=false\n",
+            "",
+            "motd=Hello\n",
+        ];
+        for input in cases {
+            let out = enforce_online_mode(input);
+            // Exactly one online-mode line, always true.
+            assert_eq!(
+                out.lines().filter(|l| l.trim_start().starts_with("online-mode=")).count(),
+                1,
+                "input {:?} produced: {out:?}",
+                input
+            );
+            assert!(
+                out.lines().any(|l| l.trim() == "online-mode=true"),
+                "input {:?} produced: {out:?}",
+                input
+            );
+            assert!(
+                !out.contains("online-mode=false") && !out.contains("online-mode=FALSE"),
+                "input {:?} produced: {out:?}",
+                input
+            );
+        }
+    }
+
+    /// Compliance (SPEC §7, item A5): no source file in the crate may contain
+    /// a cracked-account / offline-mode code path. Scans every `.rs` file under
+    /// `src-tauri/src/` except this test file itself for forbidden patterns.
+    #[test]
+    fn no_cracked_account_or_offline_mode_paths_in_source() {
+        let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let this_file = std::path::Path::new(file!());
+
+        let forbidden = [
+            ("online-mode=false", "offline mode server property"),
+            ("token: \"0\"", "deterministic offline token"),
+            ("cracked", "cracked account reference"),
+            ("tlauncher", "third-party cracked launcher reference"),
+            ("sklauncher", "third-party cracked launcher reference"),
+        ];
+
+        let mut violations: Vec<(std::path::PathBuf, String, String)> = Vec::new();
+
+        // Canonicalize this test file's path so we can exclude it regardless of
+        // how `file!()` formats it (relative vs absolute).
+        let this_file_canon = std::fs::canonicalize(this_file).ok();
+
+        for entry in walkdir::WalkDir::new(&src_root)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().map(|ext| ext == "rs").unwrap_or(false))
+        {
+            let path = entry.path();
+            let path_canon = std::fs::canonicalize(path).ok();
+            if path_canon == this_file_canon {
+                continue; // this test file contains the forbidden strings as test data
+            }
+            let Ok(contents) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            for (pattern, description) in &forbidden {
+                if contents.contains(pattern) {
+                    violations.push((path.to_path_buf(), pattern.to_string(), description.to_string()));
+                }
+            }
+        }
+
+        assert!(
+            violations.is_empty(),
+            "Forbidden cracked-account / offline-mode patterns found in source:\n{:?}",
+            violations
+        );
+    }
 }
