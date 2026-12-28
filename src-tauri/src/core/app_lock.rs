@@ -194,4 +194,53 @@ mod tests {
     fn pid_zero_is_not_alive() {
         assert!(!AppLock::is_pid_alive(0));
     }
+
+    /// Crash recovery: stale_pids returns only PIDs that are still alive.
+    /// PID 0 is never alive, so a lockfile containing only PID 0 yields no
+    /// stale PIDs (safe to proceed).
+    #[test]
+    fn stale_pids_returns_only_alive_pids() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lock = AppLock {
+            server_pid: Some(0),      // never alive
+            client_pid: Some(0),      // never alive
+            tunnel_pid: Some(0),      // never alive
+            created_at: now_unix(),
+        };
+        lock.save(tmp.path()).unwrap();
+
+        let stale = stale_pids(tmp.path());
+        assert!(stale.is_empty());
+    }
+
+    /// Crash recovery: clear_lock removes the lockfile so a new session can
+    /// start after a previous crash left a stale lock behind.
+    #[test]
+    fn clear_lock_removes_lockfile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lock = AppLock {
+            server_pid: Some(1234),
+            client_pid: None,
+            tunnel_pid: None,
+            created_at: now_unix(),
+        };
+        lock.save(tmp.path()).unwrap();
+        assert!(AppLock::path(tmp.path()).exists());
+
+        clear_lock(tmp.path()).unwrap();
+        assert!(!AppLock::path(tmp.path()).exists());
+    }
+
+    /// Crash recovery: record_pid then clear_pid round-trips correctly.
+    #[test]
+    fn record_and_clear_pid_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        record_pid(tmp.path(), PidKind::Server, 4242).unwrap();
+        let loaded = AppLock::load(tmp.path()).unwrap();
+        assert_eq!(loaded.server_pid, Some(4242));
+
+        clear_pid(tmp.path(), PidKind::Server).unwrap();
+        let loaded = AppLock::load(tmp.path()).unwrap();
+        assert_eq!(loaded.server_pid, None);
+    }
 }

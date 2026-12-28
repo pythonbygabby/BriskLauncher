@@ -461,7 +461,7 @@ This produces the standalone executable and installer under `src-tauri/target/re
 
 - [x] **Windows Firewall Prompt:** Documentation or first-run screen reminds hosts to click **Allow Access** when Windows Defender Firewall prompts for Java and `playit.exe`.
 - [ ] **Java Runtime Fetch:** On a clean PC without Java installed, the launcher downloads and verifies Java 21 into `data/runtimes/` and launches the client and server.
-- [ ] **Graceful Crash Recovery:** The lockfile / process-cleanup check (§4.5) removes stale Java and tunnel processes after a crash before a new session starts.
+- [x] **Graceful Crash Recovery:** The lockfile / process-cleanup check (§4.5) removes stale Java and tunnel processes after a crash before a new session starts.
 - [ ] **Auth Enforcement:** Starting a session is impossible while signed out; a freshly generated server always has `online-mode=true` and Geyser `auth-type: floodgate`; no token appears in logs or UI.
 - [ ] **Solo Isolation:** In Solo state no `playit.exe` process is running and no invite address is shown.
 - [ ] **Go Online:** Moving Solo → Online → Solo keeps the same server process and world; no disconnect of the host occurs.
