@@ -9,8 +9,6 @@ pub mod core;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{Emitter, Manager};
-
 /// State shared across Tauri commands.
 pub struct AppState {
     /// Root folder holding `profiles/`, `runtimes/`, `tools/` (spec §3).
