@@ -58,8 +58,8 @@ impl ServerManager {
             .map_err(|e| format!("Could not enforce online-mode=true: {e}"))
     }
 
-    /// Start the Fabric server process. Returns an error if one is already running.
-    pub async fn start(&self) -> Result<(), String> {
+    /// Start the Fabric server process. Returns the child PID on success.
+    pub async fn start(&self) -> Result<u32, String> {
         self.enforce_server_properties()?;
 
         let mut child_guard = self.child.lock().await;
@@ -92,6 +92,8 @@ impl ServerManager {
             )
         })?;
 
+        let pid = child.id().unwrap_or(0);
+
         let stdin = child.stdin.take();
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -113,7 +115,7 @@ impl ServerManager {
         let _ = self
             .log_tx
             .send(format!("[server] Fabric server booting for \"{}\"", self.profile_name));
-        Ok(())
+        Ok(pid)
     }
 
     fn spawn_stdout_reader(

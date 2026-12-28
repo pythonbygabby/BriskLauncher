@@ -13,9 +13,11 @@ use tauri_plugin_opener::OpenerExt;
 use crate::core::allowlist;
 use crate::core::app_lock;
 use crate::core::auth;
+use crate::core::client_launcher;
 use crate::core::crossplay_setup;
 use crate::core::fabric;
 use crate::core::java_runtime;
+use crate::core::profile_manager;
 use crate::core::server_manager::{self, SessionState};
 use crate::AppState;
 
@@ -174,16 +176,28 @@ pub async fn start_session(
     let mc_info = auth::minecraft_session_info(&state.auth);
 
     // Step 4: Create log channel and server manager.
+    // Use the profile's own RAM allocation (not the default).
+    let profile_data = profile_manager::get_profile(&state.data_root, &profile)
+        .map_err(|e| e.to_string())?;
+    let ram_gb = profile_data.ram_gb;
+
     let (log_tx, mut log_rx) = tokio::sync::mpsc::unbounded_channel();
     let server_dir_for_task = server_dir.clone();
     let server = state
         .session
-        .get_or_create_server(&profile, server_dir, crate::constants::RAM_DEFAULT_GB, log_tx)
+        .get_or_create_server(&profile, server_dir, ram_gb, log_tx)
         .await;
     let server_for_task = server.clone();
 
-    // Record server PID placeholder in app lock.
-    let _ = app_lock::record_pid(&state.data_root, app_lock::PidKind::Server, 0);
+    // Record the real server PID in the app lock for crash recovery.
+    let server_pid = match server.start().await {
+        Ok(pid) => pid,
+        Err(e) => {
+            let _ = state.session.set_state(SessionState::Idle).await;
+            return Err(e);
+        }
+    };
+    let _ = app_lock::record_pid(&state.data_root, app_lock::PidKind::Server, server_pid);
 
     // Clone what the monitoring task needs.
     let app_clone = app.clone();
@@ -192,8 +206,10 @@ pub async fn start_session(
     let client_launcher = state.client_launcher.clone();
     let session_clone = state.session.clone();
     let data_root = state.data_root.clone();
+    let http_client = state.http_client.clone();
     let mc_info = mc_info;
     let profile_allowlist = profile_allowlist;
+    let ram_gb_for_client = ram_gb;
 
     // Spawn monitoring task: forward logs, detect server ready, launch client.
     tokio::spawn(async move {
@@ -229,6 +245,35 @@ pub async fn start_session(
 
                 // Server is ready: launch the Fabric client.
                 if let Some((access_token, username, uuid)) = mc_info.as_ref() {
+                    // Build the real client classpath (downloads any missing
+                    // libraries) before launching the host client.
+                    let version_json = client_launcher::fetch_version_json(
+                        &http_client,
+                        crate::constants::DEFAULT_MC_VERSION,
+                    )
+                    .await;
+                    let natives_dir = data_root.join("runtimes").join("natives");
+                    let classpath = match version_json {
+                        Ok(vj) => client_launcher::build_client_classpath(
+                            &http_client,
+                            &vj,
+                            &data_root.join("runtimes"),
+                            &natives_dir,
+                        )
+                        .await,
+                        Err(e) => Err(e),
+                    };
+                    let classpath = match classpath {
+                        Ok(c) => c,
+                        Err(e) => {
+                            let _ = app_clone.emit(
+                                "session://log",
+                                &format!("[brisk] client classpath build failed: {e}"),
+                            );
+                            vec![]
+                        }
+                    };
+
                     use crate::core::client_launcher::ClientLaunchParams;
                     let params = ClientLaunchParams {
                         username: username.clone(),
@@ -238,8 +283,8 @@ pub async fn start_session(
                         game_dir: data_root.join("runtimes"),
                         assets_dir: data_root.join("runtimes").join("assets"),
                         asset_index: crate::constants::DEFAULT_MC_VERSION.to_string(),
-                        ram_gb: crate::constants::RAM_DEFAULT_GB,
-                        classpath: vec![],
+                        ram_gb: ram_gb_for_client,
+                        classpath,
                     };
                     let java_exe_path = java_runtime::java_exe_path(&data_root);
                     let _ = client_launcher
@@ -262,16 +307,8 @@ pub async fn start_session(
         }
     });
 
-    match server.start().await {
-        Ok(()) => {
-            let snapshot = SessionSnapshot::from(&state.session.state().await);
-            Ok(snapshot)
-        }
-        Err(e) => {
-            let _ = state.session.set_state(SessionState::Idle).await;
-            Err(e)
-        }
-    }
+    let snapshot = SessionSnapshot::from(&state.session.state().await);
+    Ok(snapshot)
 }
 
 /// Stop the running session.

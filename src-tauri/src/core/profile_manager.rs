@@ -291,6 +291,14 @@ pub fn list_profiles(data_root: &Path) -> Result<Vec<Profile>, ProfileError> {
     Ok(profiles)
 }
 
+/// Look up a single profile by name (case-insensitive).
+pub fn get_profile(data_root: &Path, name: &str) -> Result<Profile, ProfileError> {
+    list_profiles(data_root)?
+        .into_iter()
+        .find(|p| names_match(&p.name, name))
+        .ok_or_else(|| ProfileError::NotFound(name.to_string()))
+}
+
 /// Create a new profile folder and its `profile.json`.
 pub fn create_profile(data_root: &Path, input: NewProfileInput) -> Result<Profile, ProfileError> {
     let name = validate_name(&input.name)?;
