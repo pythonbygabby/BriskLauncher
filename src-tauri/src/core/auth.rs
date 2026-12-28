@@ -299,7 +299,7 @@ pub async fn begin_sign_in(client_id: &str) -> Result<PendingSignIn, AuthError> 
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|_| {
         AuthError::Network("Could not open a local sign-in port. Check your firewall and try again.")
     })?;
-    let port = listener
+    let _port = listener
         .local_addr()
         .map_err(|_| AuthError::Internal("Could not read the local sign-in port."))?
         .port();
