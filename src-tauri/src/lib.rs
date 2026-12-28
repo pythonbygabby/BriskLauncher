@@ -142,7 +142,6 @@ pub fn run() {
             commands::profiles::remove_world_snapshot,
             commands::session::get_session_state,
             commands::session::start_session,
-            commands::session::stop_session,
             commands::session::send_console_command,
             commands::session::get_bridge_status,
             commands::session::link_bridge,
@@ -150,6 +149,7 @@ pub fn run() {
             commands::session::go_online,
             commands::session::go_offline,
             commands::session::get_tunnel_status,
+            commands::session::stop_session,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brisk Launcher");

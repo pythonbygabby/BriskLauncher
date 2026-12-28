@@ -84,13 +84,14 @@ impl From<&SessionState> for SessionSnapshot {
     }
 }
 
-/// Get the current session state snapshot.
+/// Get the current session state snapshot, including tunnel status.
 #[tauri::command]
 pub async fn get_session_state(state: State<'_, AppState>) -> Result<SessionSnapshot, String> {
     let session_state = state.session.state().await;
     let running = state.session.is_running().await;
     let mut snapshot = SessionSnapshot::from(&session_state);
     snapshot.running = running;
+    snapshot.tunnel = Some(state.tunnel.status().await);
     Ok(snapshot)
 }
 
@@ -195,7 +196,7 @@ pub async fn start_session(
     let server_dir_for_task = server_dir.clone();
     let server = state
         .session
-        .get_or_create_server(&profile, server_dir, ram_gb, log_tx)
+        .get_or_create_server(&profile, server_dir, ram_gb, log_tx.clone())
         .await;
     let server_for_task = server.clone();
 
@@ -299,7 +300,7 @@ pub async fn start_session(
                     };
                     let java_exe_path = java_runtime::java_exe_path(&data_root);
                     let _ = client_launcher
-                        .launch_client(java_exe_path.as_path(), params)
+                        .launch_client(java_exe_path.as_path(), params, Some(log_tx.clone()))
                         .await;
                 }
 
@@ -341,11 +342,15 @@ pub async fn start_session(
 
 /// Stop the running session and any active tunnel.
 #[tauri::command]
-pub async fn stop_session(state: State<'_, AppState>) -> Result<SessionSnapshot, String> {
+pub async fn stop_session(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SessionSnapshot, String> {
     state.session.set_state(SessionState::Stopping).await;
 
     // Stop the tunnel if it's running (Go Offline on session stop).
     let _ = state.tunnel.clone().stop().await;
+    emit_tunnel_status(&app, &state).await;
 
     if let Some(server) = state.session.take_server().await {
         match server.stop().await {
@@ -365,6 +370,8 @@ pub async fn stop_session(state: State<'_, AppState>) -> Result<SessionSnapshot,
         state.session.set_state(SessionState::Idle).await;
     }
 
+    emit_tunnel_status(&app, &state).await;
+
     let snapshot = SessionSnapshot::from(&state.session.state().await);
     Ok(snapshot)
 }
@@ -382,10 +389,28 @@ pub async fn send_console_command(
     }
 }
 
+/// Emit a `tunnel://status` event with the current tunnel status.
+async fn emit_tunnel_status(app: &tauri::AppHandle, state: &AppState) {
+    let _ = app.emit("tunnel://status", &state.tunnel.status().await);
+}
+
 /// Start the playit.gg tunnel for an already-running session (Go Online).
-/// Requires a server to be running (Solo or Online state).
+/// Requires a signed-in, ownership-verified account and a running session.
 #[tauri::command]
-pub async fn go_online(state: State<'_, AppState>) -> Result<SessionSnapshot, String> {
+pub async fn go_online(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SessionSnapshot, String> {
+    // Auth gate: Go Online requires a signed-in, ownership-verified account.
+    let account = auth::get_account(&state.auth)
+        .await
+        .map_err(|e| e.to_string())?;
+    if !account.signed_in || !account.ownership_verified {
+        return Err(
+            "Sign in with Microsoft and verify ownership before going online.".into(),
+        );
+    }
+
     let state_ = state.session.state().await;
     if !matches!(state_, SessionState::Solo { .. } | SessionState::Online { .. }) {
         return Err("No session is running. Start a world first.".into());
@@ -404,6 +429,8 @@ pub async fn go_online(state: State<'_, AppState>) -> Result<SessionSnapshot, St
         .set_state(SessionState::Online { profile })
         .await;
 
+    emit_tunnel_status(&app, &state).await;
+
     let mut snapshot = SessionSnapshot::from(&state.session.state().await);
     snapshot.tunnel = Some(state.tunnel.status().await);
     Ok(snapshot)
@@ -412,7 +439,10 @@ pub async fn go_online(state: State<'_, AppState>) -> Result<SessionSnapshot, St
 /// Stop the playit.gg tunnel and return to Solo mode (Go Offline).
 /// The server and host client keep running.
 #[tauri::command]
-pub async fn go_offline(state: State<'_, AppState>) -> Result<SessionSnapshot, String> {
+pub async fn go_offline(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SessionSnapshot, String> {
     let state_ = state.session.state().await;
     if !matches!(state_, SessionState::Online { .. }) {
         return Err("No online session to go offline from.".into());
@@ -428,6 +458,8 @@ pub async fn go_offline(state: State<'_, AppState>) -> Result<SessionSnapshot, S
         .session
         .set_state(SessionState::Solo { profile })
         .await;
+
+    emit_tunnel_status(&app, &state).await;
 
     let mut snapshot = SessionSnapshot::from(&state.session.state().await);
     snapshot.tunnel = Some(state.tunnel.status().await);

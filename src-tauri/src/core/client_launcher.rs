@@ -8,8 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc, Mutex};
 
 use crate::core::auth::redact_log;
 
@@ -53,10 +54,12 @@ impl ClientLauncher {
 
     /// Launch the Fabric client with the access token injected at spawn time.
     /// The token is never logged or stored.
+    /// `log_tx` forwards client stdout/stderr to the session log if provided.
     pub async fn launch_client(
         &self,
         java_exe: &Path,
         params: ClientLaunchParams,
+        log_tx: Option<mpsc::UnboundedSender<String>>,
     ) -> Result<(), String> {
         let mut cmd = Command::new(java_exe);
         cmd.arg(format!("-Xms{}G", params.ram_gb))
@@ -100,11 +103,15 @@ impl ClientLauncher {
         );
         let _ = redact_log(&_display_cmd, &[]); // ensure no token leaks
 
-        let child = cmd
+        let mut child = cmd
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| format!("Failed to launch Fabric client: {e} (is Java 21 installed?)"))?;
+
+        // Capture stdout/stderr before storing the child handle.
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
 
         {
             let mut running = self.running.lock().await;
@@ -113,6 +120,36 @@ impl ClientLauncher {
         let mut child_guard = self.child.lock().await;
         *child_guard = Some(child);
         drop(child_guard);
+
+        // Forward client stdout/stderr to the session log.
+        if let Some(log_tx) = log_tx {
+            if let Some(stdout) = stdout {
+                let log_tx_out = log_tx.clone();
+                tokio::spawn(async move {
+                    let mut lines = BufReader::new(stdout).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        let _ = log_tx_out.send(format!("[client] {trimmed}"));
+                    }
+                });
+            }
+            if let Some(stderr) = stderr {
+                let log_tx_err = log_tx.clone();
+                tokio::spawn(async move {
+                    let mut lines = BufReader::new(stderr).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        let _ = log_tx_err.send(format!("[client:err] {trimmed}"));
+                    }
+                });
+            }
+        }
 
         // The access token is dropped here (zeroized).
         let _ = params.access_token;

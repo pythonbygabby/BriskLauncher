@@ -13,6 +13,7 @@ import {
   onBridgeStatus,
   onSessionLog,
   onSessionState,
+  onTunnelStatus,
   startSession,
   stopSession,
   unlinkBridge,
@@ -147,10 +148,14 @@ export default function App() {
     const unsubBridge = onBridgeStatus((status) => {
       setBridgeStatus(status ?? { linked: false, deviceCode: null, userCode: null, verificationUri: null, expiresAt: null });
     });
+    const unsubTunnel = onTunnelStatus((status) => {
+      setTunnelStatus(status);
+    });
     return () => {
       unsubState();
       unsubLog();
       unsubBridge();
+      unsubTunnel();
     };
   }, [refresh, refreshAccount, refreshSession, refreshBridge, refreshTunnel]);
 
@@ -318,7 +323,7 @@ export default function App() {
   const detailForView = (): string => {
     if (view === "home") return activeWorld ?? "No world selected";
     if (view === "worlds") return `${profiles.length} local profiles`;
-    if (view === "mods") return "Planned · Phase 5";
+    if (view === "mods") return "Mod Browser · Phase 5";
     if (view === "console") return "Session idle";
     if (view === "account") {
       return account?.signedIn && account.username
@@ -343,6 +348,8 @@ export default function App() {
         version={info?.version ?? "0.1.0"}
         worldCount={profiles.length}
         account={account}
+        session={session}
+        tunnelStatus={tunnelStatus}
       />
       <main className="app-content">
         {view === "home" && (

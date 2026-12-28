@@ -619,6 +619,21 @@ export async function getTunnelStatus(): Promise<TunnelStatus> {
   return invoke<TunnelStatus>("get_tunnel_status");
 }
 
+/**
+ * Subscribe to tunnel status changes (`tunnel://status` events from Rust).
+ */
+export function onTunnelStatus(
+  handler: (status: TunnelStatus) => void,
+): () => void {
+  if (!isTauriRuntime()) return () => {};
+  const unlisten = listen<TunnelStatus>("tunnel://status", (event) => {
+    handler(event.payload);
+  });
+  return () => {
+    void unlisten.then((dispose) => dispose());
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /*  MCXboxBroadcast bridge linking (Phase 4)                                  */
 /* -------------------------------------------------------------------------- */

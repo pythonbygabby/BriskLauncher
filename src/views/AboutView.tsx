@@ -15,7 +15,7 @@ export function AboutView({ info }: { info: AppInfo | null }) {
         <BrandMark className="about-mark" size={38} />
         <h2 className="about-name">Brisk Launcher</h2>
         <div className="about-version">
-          Version {version} · Phase 1 · Built with Tauri 2, Rust, and React
+          Version {version} · Built with Tauri 2, Rust, and React
         </div>
         <div className="about-rule" />
         <p className="about-disclaimer">{disclaimer}</p>

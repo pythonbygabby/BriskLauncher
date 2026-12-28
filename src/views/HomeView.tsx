@@ -135,7 +135,7 @@ export function HomeView({
             ? "Running Online — click to stop"
             : isStopping
               ? "Stopping session…"
-              : "Session hosting arrives in Phase 3";
+              : "Ready to play";
 
   return (
     <section className="view active" data-view-panel="home">

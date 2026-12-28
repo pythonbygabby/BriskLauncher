@@ -1,4 +1,4 @@
-import type { Account, ViewId } from "../lib/types";
+import type { Account, SessionSnapshot, TunnelStatus, ViewId } from "../lib/types";
 import { Icon } from "./Icons";
 
 interface SidebarProps {
@@ -7,6 +7,8 @@ interface SidebarProps {
   version: string;
   worldCount: number;
   account: Account | null;
+  session: SessionSnapshot | null;
+  tunnelStatus: TunnelStatus | null;
 }
 
 interface NavItem {
@@ -33,6 +35,8 @@ export function Sidebar({
   version,
   worldCount,
   account,
+  session,
+  tunnelStatus,
 }: SidebarProps) {
   const signedIn =
     account?.signedIn === true &&
@@ -40,6 +44,9 @@ export function Sidebar({
     !!account.username;
   const username = signedIn ? account.username ?? "" : "";
   const initials = username.slice(0, 2).toUpperCase() || "?";
+
+  const sessionLabel = session?.state ?? "idle";
+  const tunnelLabel = tunnelStatus?.running ? "tunnel on" : "tunnel off";
 
   const renderItem = (item: NavItem) => {
     const isActive = active === item.id;
@@ -97,7 +104,9 @@ export function Sidebar({
         </span>
       </button>
       <div className="side-version">
-        <span>v{version} · Phase 2</span>
+        <span>v{version}</span>
+        <span>{sessionLabel}</span>
+        <span>{tunnelLabel}</span>
         <span>MIT</span>
       </div>
     </aside>
