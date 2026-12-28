@@ -71,7 +71,7 @@ pub fn run() {
         .expect("Failed to create HTTP client");
 
     // Log channel for tunnel output, forwarded to session://log events.
-    let (tunnel_log_tx, tunnel_log_rx) =
+    let (tunnel_log_tx, _tunnel_log_rx) =
         tokio::sync::mpsc::unbounded_channel::<String>();
 
     let tunnel = core::tunnel_manager::TunnelManager::new(
@@ -90,40 +90,7 @@ pub fn run() {
             tunnel: Arc::clone(&tunnel),
             http_client,
         })
-        .setup(move |app| {
-            let app_handle = app.handle().clone();
-            let mut event_rx = app.state::<AppState>().session.take_event_rx();
-            let mut tunnel_log_rx = tunnel_log_rx;
-
-            // Forward session state and log events on a dedicated thread with
-            // its own Tokio runtime, since .setup() runs before Tauri's async
-            // reactor is active on the main thread.
-            std::thread::spawn(move || {
-                let rt = tokio::runtime::Runtime::new().expect("Tokio runtime");
-                rt.block_on(async move {
-                    loop {
-                        tokio::select! {
-                            Some(event) = event_rx.recv() => {
-                                match event {
-                                    crate::core::server_manager::SessionEvent::StateChanged(state) => {
-                                        let snapshot =
-                                            crate::commands::session::SessionSnapshot::from(&state);
-                                        let _ = app_handle.emit("session://state", &snapshot);
-                                    }
-                                    crate::core::server_manager::SessionEvent::LogLine(line) => {
-                                        let _ = app_handle.emit("session://log", line);
-                                    }
-                                }
-                            }
-                            Some(line) = tunnel_log_rx.recv() => {
-                                let _ = app_handle.emit("session://log", line);
-                            }
-                            else => break,
-                        }
-                    }
-                });
-            });
-
+        .setup(|_app| {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
