@@ -94,7 +94,9 @@ pub fn run() {
             let app_handle = app.handle().clone();
             let mut event_rx = app.state::<AppState>().session.take_event_rx();
             let mut tunnel_log_rx = tunnel_log_rx;
-            tokio::spawn(async move {
+
+            // Tauri runs on a Tokio runtime, so we can spawn async tasks here.
+            tokio::runtime::Handle::current().spawn(async move {
                 // Forward session state and log events.
                 loop {
                     tokio::select! {
@@ -117,6 +119,7 @@ pub fn run() {
                     }
                 }
             });
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
