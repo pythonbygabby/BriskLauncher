@@ -150,6 +150,8 @@ pub fn run() {
             commands::session::go_offline,
             commands::session::get_tunnel_status,
             commands::session::stop_session,
+            commands::firstrun::check_first_run,
+            commands::firstrun::mark_first_run_seen,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brisk Launcher");

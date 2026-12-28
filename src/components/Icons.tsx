@@ -176,6 +176,11 @@ export function IconSprite() {
             strokeLinecap="round"
           />
         </symbol>
+        <symbol id="i-mark" viewBox="0 0 28 28">
+          <path d="M2.5 23 11 5h5.5L8 23Z" fill="#FF6B1A" />
+          <path d="M12.5 23 21 5h4.5L17 23Z" fill="#FFD1B5" />
+          <rect x="23.2" y="20.4" width="2.6" height="2.6" fill="#20E0D0" />
+        </symbol>
         <symbol id="i-copy" viewBox="0 0 14 14">
           <rect x="2" y="2" width="10" height="10" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
           <path d="M4 4h6v6H4Z" fill="currentColor" opacity=".14" />

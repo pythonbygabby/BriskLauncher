@@ -583,6 +583,22 @@ export async function listInstalledMods(
 }
 
 /* -------------------------------------------------------------------------- */
+/*  First-run onboarding (Phase 7)                                            */
+/* -------------------------------------------------------------------------- */
+
+/** Returns true if this is the very first launch of the app. */
+export async function checkFirstRun(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("check_first_run");
+}
+
+/** Marks the first run as seen so the onboarding is not shown again. */
+export async function markFirstRunSeen(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("mark_first_run_seen");
+}
+
+/* -------------------------------------------------------------------------- */
 /*  playit.gg tunnel & Go Online / Go Offline (Phase 6)                       */
 /* -------------------------------------------------------------------------- */
 

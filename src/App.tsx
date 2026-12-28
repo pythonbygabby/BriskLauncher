@@ -10,6 +10,8 @@ import {
   linkBridge,
   listProfiles,
   listWorldCovers,
+  markFirstRunSeen,
+  checkFirstRun,
   onBridgeStatus,
   onSessionLog,
   onSessionState,
@@ -32,6 +34,7 @@ import type {
 import { Titlebar } from "./components/Titlebar";
 import { IconSprite } from "./components/Icons";
 import { Sidebar } from "./components/Sidebar";
+import { FirstRunView } from "./views/FirstRunView";
 import { HomeView } from "./views/HomeView";
 import { WorldsView } from "./views/WorldsView";
 import { ModBrowserView } from "./views/ModBrowserView";
@@ -70,6 +73,7 @@ export default function App() {
     bedrockAddress: null,
     claimUrl: null,
   });
+  const [showFirstRun, setShowFirstRun] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -125,12 +129,23 @@ export default function App() {
     }
   }, []);
 
+  const checkFirstRunStatus = useCallback(async () => {
+    try {
+      const isFirst = await checkFirstRun();
+      setShowFirstRun(isFirst);
+    } catch {
+      // If we can't check, don't block the app.
+      setShowFirstRun(false);
+    }
+  }, [checkFirstRun]);
+
   useEffect(() => {
     void refresh();
     void refreshAccount();
     void refreshSession();
     void refreshBridge();
     void refreshTunnel();
+    void checkFirstRunStatus();
     getAppInfo()
       .then(setInfo)
       .catch(() => setInfo(null));
@@ -157,7 +172,7 @@ export default function App() {
       unsubBridge();
       unsubTunnel();
     };
-  }, [refresh, refreshAccount, refreshSession, refreshBridge, refreshTunnel]);
+  }, [refresh, refreshAccount, refreshSession, refreshBridge, refreshTunnel, checkFirstRunStatus]);
 
   useEffect(() => {
     setActiveWorld((current) => {
@@ -320,6 +335,15 @@ export default function App() {
     }
   }, [tunnelStatus.bedrockAddress]);
 
+  const handleFirstRunComplete = useCallback(async () => {
+    try {
+      await markFirstRunSeen();
+    } catch {
+      // Best effort; still dismiss the onboarding.
+    }
+    setShowFirstRun(false);
+  }, [markFirstRunSeen]);
+
   const detailForView = (): string => {
     if (view === "home") return activeWorld ?? "No world selected";
     if (view === "worlds") return `${profiles.length} local profiles`;
@@ -340,81 +364,87 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <IconSprite />
-      <Titlebar view={view} detail={detailForView()} sessionLabel={session.state} />
-      <Sidebar
-        active={view}
-        onSelect={setView}
-        version={info?.version ?? "0.1.0"}
-        worldCount={profiles.length}
-        account={account}
-        session={session}
-        tunnelStatus={tunnelStatus}
-      />
-      <main className="app-content">
-        {view === "home" && (
-          <HomeView
-            profiles={profiles}
-            covers={covers}
-            info={info}
+      {showFirstRun ? (
+        <FirstRunView info={info} onComplete={handleFirstRunComplete} />
+      ) : (
+        <>
+          <IconSprite />
+          <Titlebar view={view} detail={detailForView()} sessionLabel={session.state} />
+          <Sidebar
+            active={view}
+            onSelect={setView}
+            version={info?.version ?? "0.1.0"}
+            worldCount={profiles.length}
             account={account}
             session={session}
             tunnelStatus={tunnelStatus}
-            activeWorld={activeWorld}
-            onSelectWorld={setActiveWorld}
-            onCreateWorld={handleCreateWorld}
-            onOpenWorlds={handleOpenWorlds}
-            onOpenAccount={handleOpenAccount}
-            onLaunch={handleLaunch}
-            onStop={handleStop}
-            onGoOnline={handleGoOnline}
-            onGoOffline={handleGoOffline}
-            onCopyJavaAddress={handleCopyJavaAddress}
-            onCopyBedrockAddress={handleCopyBedrockAddress}
-            onRamChange={handleRamChange}
-            canLaunch={signedIn && session.state === "idle"}
-            canGoOnline={session.state === "solo"}
-            canGoOffline={session.state === "online" && tunnelStatus.running}
-            isStopping={session.state === "stopping"}
           />
-        )}
-        {view === "worlds" && (
-          <WorldsView
-            profiles={profiles}
-            covers={covers}
-            loading={loading}
-            error={loadError}
-            info={info}
-            createSignal={worldsCreateSignal}
-            onRefresh={refresh}
-          />
-        )}
-        {view === "mods" && (
-          <ModBrowserView
-            profile={activeWorld ?? undefined}
-            mcVersion={
-              profiles.find((p) => p.name === activeWorld)?.mcVersion ??
-              info?.defaultMcVersion ??
-              "1.21.4"
-            }
-            canModify={session.state === "idle"}
-            onRefresh={refresh}
-          />
-        )}
-        {view === "console" && (
-          <ConsoleView session={session} logs={consoleLogs} />
-        )}
-        {view === "account" && (
-          <AccountView
-            account={account}
-            bridgeStatus={bridgeStatus}
-            onAccountRefresh={refreshAccount}
-            onLinkBridge={handleLinkBridge}
-            onUnlinkBridge={handleUnlinkBridge}
-          />
-        )}
-        {view === "about" && <AboutView info={info} />}
-      </main>
+          <main className="app-content">
+            {view === "home" && (
+              <HomeView
+                profiles={profiles}
+                covers={covers}
+                info={info}
+                account={account}
+                session={session}
+                tunnelStatus={tunnelStatus}
+                activeWorld={activeWorld}
+                onSelectWorld={setActiveWorld}
+                onCreateWorld={handleCreateWorld}
+                onOpenWorlds={handleOpenWorlds}
+                onOpenAccount={handleOpenAccount}
+                onLaunch={handleLaunch}
+                onStop={handleStop}
+                onGoOnline={handleGoOnline}
+                onGoOffline={handleGoOffline}
+                onCopyJavaAddress={handleCopyJavaAddress}
+                onCopyBedrockAddress={handleCopyBedrockAddress}
+                onRamChange={handleRamChange}
+                canLaunch={signedIn && session.state === "idle"}
+                canGoOnline={session.state === "solo"}
+                canGoOffline={session.state === "online" && tunnelStatus.running}
+                isStopping={session.state === "stopping"}
+              />
+            )}
+            {view === "worlds" && (
+              <WorldsView
+                profiles={profiles}
+                covers={covers}
+                loading={loading}
+                error={loadError}
+                info={info}
+                createSignal={worldsCreateSignal}
+                onRefresh={refresh}
+              />
+            )}
+            {view === "mods" && (
+              <ModBrowserView
+                profile={activeWorld ?? undefined}
+                mcVersion={
+                  profiles.find((p) => p.name === activeWorld)?.mcVersion ??
+                  info?.defaultMcVersion ??
+                  "1.21.4"
+                }
+                canModify={session.state === "idle"}
+                onRefresh={refresh}
+              />
+            )}
+            {view === "console" && (
+              <ConsoleView session={session} logs={consoleLogs} />
+            )}
+            {view === "account" && (
+              <AccountView
+                account={account}
+                bridgeStatus={bridgeStatus}
+                onAccountRefresh={refreshAccount}
+                onLinkBridge={handleLinkBridge}
+                onUnlinkBridge={handleUnlinkBridge}
+              />
+            )}
+            {view === "about" && <AboutView info={info} />}
+          </main>
+        </>
+      )}
     </div>
   );
 }
