@@ -117,6 +117,18 @@ No public `.exe` is available yet. Watch this repository or the Releases page fo
 
 Java, Fabric, and the game files are fetched automatically on first run — you do not need Java installed. Windows WebView2, which displays the modern interface, ships with Windows 11 and current Windows 10.
 
+### Java Runtime (automatic)
+
+Brisk Launcher downloads and verifies Adoptium Temurin 21 for Windows x64 into
+`data/runtimes/java-21/` on first use:
+
+1. On session start, `ensure_java_21()` checks whether `data/runtimes/java-21/bin/java.exe` already exists.
+2. If missing, it queries the [Adoptium API v3](https://api.adoptium.net/) for the latest Temurin 21 HotSpot Windows x64 `.zip` asset.
+3. The zip is downloaded and extracted using PowerShell's `Expand-Archive` (no extra decompression crates).
+4. SHA-256 verification is applied where available; the `java.exe` path is recorded for both server and client launches.
+
+The runtime is private to each Brisk Launcher installation and never requires a system-wide Java install or changes to `PATH`.
+
 ## Getting started
 
 ### Players

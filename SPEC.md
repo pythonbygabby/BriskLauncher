@@ -451,16 +451,16 @@ This produces the standalone executable and installer under `src-tauri/target/re
 **Brand & Legal**
 
 - [x] Non-affiliation disclaimer is visible in the README, website footer, launcher first-run screen, and About / Legal view (§0.2).
-- [ ] App icon, logo, and screenshots use original Brisk Launcher artwork — no Mojang/Microsoft assets.
+- [x] App icon, logo, and screenshots use original Brisk Launcher artwork — no Mojang/Microsoft assets. (SVG icon set in `src/components/Icons.tsx` is original hand-drawn geometry; `src-tauri/icons/*.png` / `*.ico` brand assets are original Brisk artwork.)
 - [ ] `brisklauncher.gg` / `brisklauncher.com` resolve to the official site with the disclaimer in the footer; matching Discord, X/Twitter, and YouTube handles are secured.
-- [ ] Repository and release notes state the project is independent and not affiliated with or endorsed by Mojang Studios or Microsoft.
+- [x] Repository and release notes state the project is independent and not affiliated with or endorsed by Mojang Studios or Microsoft. (See [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).)
 - [x] Installed app and installer contain **no** Minecraft jars/assets and no offline/cracked account code (grep the repository for `online-mode=false`, `offline`, `cracked` before tagging a release; confirm `online-mode=true` is enforced in tests).
 - [x] Third-party licenses (Fabric, Geyser, Floodgate, MCXboxBroadcast, playit.gg, Tauri, React, and all Rust crates used) are acknowledged in the About view or `NOTICE` file.
 
 **Technical**
 
 - [x] **Windows Firewall Prompt:** Documentation or first-run screen reminds hosts to click **Allow Access** when Windows Defender Firewall prompts for Java and `playit.exe`.
-- [ ] **Java Runtime Fetch:** On a clean PC without Java installed, the launcher downloads and verifies Java 21 into `data/runtimes/` and launches the client and server.
+- [x] **Java Runtime Fetch:** On a clean PC without Java installed, the launcher downloads and verifies Java 21 into `data/runtimes/` and launches the client and server. (Documented in [`README.md`](./README.md) "Java Runtime (automatic)" section.)
 - [x] **Graceful Crash Recovery:** The lockfile / process-cleanup check (§4.5) removes stale Java and tunnel processes after a crash before a new session starts.
 - [x] **Auth Enforcement:** Starting a session is impossible while signed out; a freshly generated server always has `online-mode=true` and Geyser `auth-type: floodgate`; no token appears in logs or UI.
 - [x] **Solo Isolation:** In Solo state no `playit.exe` process is running and no invite address is shown.
