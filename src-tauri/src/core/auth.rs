@@ -294,19 +294,22 @@ pub struct PendingSignIn {
     pub authorize_url: String,
 }
 
+/// Fixed loopback port for the OAuth callback. Register
+/// `http://localhost:17737/callback` as a redirect URI in your Azure Entra
+/// app registration (Mobile and desktop platform).
+const LOOPBACK_PORT: u16 = 17737;
+
 /// Bind an ephemeral loopback port and prepare the PKCE authorization URL.
 pub async fn begin_sign_in(client_id: &str) -> Result<PendingSignIn, AuthError> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|_| {
-        AuthError::Network("Could not open a local sign-in port. Check your firewall and try again.")
+    let listener = TcpListener::bind(("127.0.0.1", LOOPBACK_PORT)).await.map_err(|_| {
+        AuthError::Network(format!(
+            "Could not open local sign-in port {LOOPBACK_PORT}. Check your firewall and try again."
+        ))
     })?;
-    let _port = listener
-        .local_addr()
-        .map_err(|_| AuthError::Internal("Could not read the local sign-in port."))?
-        .port();
     // Microsoft's loopback exception accepts `http://localhost` for any port
     // on IPv4 loopback; the listener below captures the /callback path and
     // auth code from the actual request regardless of port.
-    let redirect_uri = "http://localhost".to_string();
+    let redirect_uri = format!("http://localhost:{LOOPBACK_PORT}/callback");
     let pkce = PkcePair::generate();
     let state = Zeroizing::new(random_token(24));
     let authorize_url = build_authorize_url(client_id, &redirect_uri, &state, &pkce.challenge)?;

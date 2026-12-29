@@ -30,9 +30,9 @@ pub const MAX_SNAPSHOTS_PER_WORLD: usize = 24;
 /// Azure Entra application (client) ID for the Brisk Launcher public client.
 ///
 /// The app registration must be a **public client** for **personal Microsoft
-/// accounts only** with the redirect URI `http://localhost` (loopback, any
-/// ephemeral port) under the "Mobile and desktop applications" platform, and
-/// no client secret.
+/// accounts only** with the redirect URI `http://localhost:17737/callback`
+/// under the "Mobile and desktop applications" platform, and no client
+/// secret.
 /// This is a public identifier, not a credential (SPEC §5).
 ///
 /// Replace the placeholder with the Application (client) ID from the Azure
