@@ -37,6 +37,301 @@ function rangeFill(value: number, min: number, max: number): string {
   return `${Math.max(0, Math.min(100, pct))}%`;
 }
 
+const MC_VERSIONS = ["1.21.4", "1.21.1", "1.20.1", "1.19.4", "1.18.2", "1.16.5"];
+
+// ── Create World UI (visual card-based, like Aternos / Pterodactyl) ──
+function CreateWorldCard({
+  defaults,
+  name,
+  setName,
+  mcVersion,
+  setMcVersion,
+  fabricVersion,
+  setFabricVersion,
+  ramGb,
+  setRamGb,
+  crossplay,
+  setCrossplay,
+  error,
+}: {
+  defaults: typeof FALLBACK;
+  name: string;
+  setName: (v: string) => void;
+  mcVersion: string;
+  setMcVersion: (v: string) => void;
+  fabricVersion: string;
+  setFabricVersion: (v: string) => void;
+  ramGb: number;
+  setRamGb: (v: number) => void;
+  crossplay: boolean;
+  setCrossplay: (v: boolean) => void;
+  error: string | null;
+}) {
+  return (
+    <section className="create-card">
+      <div className="create-section">
+        <h3 className="create-section-title">World name</h3>
+        <input
+          className="input create-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Cozy Cabin"
+          maxLength={40}
+          autoFocus
+        />
+        <span className="create-hint">
+          Letters, numbers, spaces, hyphens, and underscores. Up to 40 chars.
+        </span>
+        {error && <span className="create-error">{error}</span>}
+      </div>
+
+      <div className="create-section">
+        <h3 className="create-section-title">Minecraft version</h3>
+        <div className="version-picker">
+          {MC_VERSIONS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={`version-chip${mcVersion === v ? " active" : ""}`}
+              onClick={() => setMcVersion(v)}
+            >
+              {v}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`version-chip${mcVersion === "custom" ? " active" : ""}`}
+            onClick={() => setMcVersion("custom")}
+          >
+            Custom
+          </button>
+          {mcVersion === "custom" && (
+            <input
+              className="input custom-version"
+              value={mcVersion === "custom" ? fabricVersion : ""}
+              onChange={(e) => setMcVersion(e.target.value)}
+              placeholder="e.g. 1.21.4"
+              maxLength={32}
+            />
+          )}
+        </div>
+        <span className="create-hint">
+          Fabric loader is installed automatically for your version.
+        </span>
+      </div>
+
+      <div className="create-section">
+        <h3 className="create-section-title">Memory</h3>
+        <div className="ram-control">
+          <div className="ram-row">
+            <span className="ram-label">RAM</span>
+            <span className="ram-value">{ramGb} GB</span>
+          </div>
+          <input
+            id="profile-ram"
+            className="ram-slider"
+            style={{ ["--fill" as string]: rangeFill(ramGb, defaults.ramMinGb, defaults.ramMaxGb) }}
+            type="range"
+            min={defaults.ramMinGb}
+            max={defaults.ramMaxGb}
+            step={1}
+            value={ramGb}
+            onChange={(e) => setRamGb(Number(e.target.value))}
+            aria-label="RAM allocation in gigabytes"
+          />
+          <div className="ram-scale">
+            <span>{defaults.ramMinGb} GB</span>
+            <span>{defaults.ramMaxGb} GB</span>
+          </div>
+          <span className="create-hint">
+            More RAM = more mods and players, but uses more of your PC&rsquo;s memory.
+          </span>
+        </div>
+      </div>
+
+      <div className="create-section create-toggle">
+        <label className="toggle-row">
+          <span>
+            <span className="field-label">Cross-play bridge</span>
+            <span className="field-hint">
+              Install Geyser + Floodgate so mobile and console friends can join.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="switch-input"
+            checked={crossplay}
+            onChange={(e) => setCrossplay(e.target.checked)}
+          />
+          <span className="switch" aria-hidden="true" />
+        </label>
+      </div>
+    </section>
+  );
+}
+
+// ── Edit World UI (form-based, dense) ──
+function EditWorldCard({
+  defaults,
+  profile,
+  name,
+  setName,
+  mcVersion,
+  setMcVersion,
+  fabricVersion,
+  setFabricVersion,
+  ramGb,
+  setRamGb,
+  crossplay,
+  setCrossplay,
+  error,
+  allowlist,
+  onAllowlistChange,
+}: {
+  defaults: typeof FALLBACK;
+  profile: Profile;
+  name: string;
+  setName: (v: string) => void;
+  mcVersion: string;
+  setMcVersion: (v: string) => void;
+  fabricVersion: string;
+  setFabricVersion: (v: string) => void;
+  ramGb: number;
+  setRamGb: (v: number) => void;
+  crossplay: boolean;
+  setCrossplay: (v: boolean) => void;
+  error: string | null;
+  allowlist: {
+    enabled: boolean;
+    entries: AllowEntry[];
+  };
+  onAllowlistChange: (values: { enabled: boolean; entries: AllowEntry[] }) => void;
+}) {
+  return (
+    <section className="create-card">
+      <div className="create-section">
+        <h3 className="create-section-title">World name</h3>
+        <input
+          className="input create-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={40}
+        />
+        {error && <span className="create-error">{error}</span>}
+      </div>
+
+      <div className="create-section">
+        <h3 className="create-section-title">Minecraft version</h3>
+        <div className="create-row">
+          <input
+            className="input"
+            value={mcVersion}
+            onChange={(e) => setMcVersion(e.target.value)}
+            placeholder="1.21.4"
+            maxLength={32}
+          />
+          <span className="create-hint">Version</span>
+        </div>
+        <div className="create-row">
+          <input
+            className="input"
+            value={fabricVersion}
+            onChange={(e) => setFabricVersion(e.target.value)}
+            placeholder="Latest stable"
+            maxLength={40}
+          />
+          <span className="create-hint">Fabric loader (blank = latest)</span>
+        </div>
+      </div>
+
+      <div className="create-section">
+        <h3 className="create-section-title">Memory</h3>
+        <div className="ram-control">
+          <div className="ram-row">
+            <span className="ram-label">RAM</span>
+            <span className="ram-value">{ramGb} GB</span>
+          </div>
+          <input
+            id="profile-ram"
+            className="ram-slider"
+            style={{ ["--fill" as string]: rangeFill(ramGb, defaults.ramMinGb, defaults.ramMaxGb) }}
+            type="range"
+            min={defaults.ramMinGb}
+            max={defaults.ramMaxGb}
+            step={1}
+            value={ramGb}
+            onChange={(e) => setRamGb(Number(e.target.value))}
+            aria-label="RAM allocation in gigabytes"
+          />
+          <div className="ram-scale">
+            <span>{defaults.ramMinGb} GB</span>
+            <span>{defaults.ramMaxGb} GB</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="create-section create-toggle">
+        <label className="toggle-row">
+          <span>
+            <span className="field-label">Cross-play bridge</span>
+            <span className="field-hint">
+              Mobile and console friends can join.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="switch-input"
+            checked={crossplay}
+            onChange={(e) => setCrossplay(e.target.checked)}
+          />
+          <span className="switch" aria-hidden="true" />
+        </label>
+      </div>
+
+      <div className="create-section">
+        <h3 className="create-section-title">Player allowlist</h3>
+        <label className="toggle-row">
+          <span>
+            <span className="field-label">Require allowlist</span>
+            <span className="field-hint">
+              Only approved players and the host can join.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="switch-input"
+            checked={allowlist.enabled}
+            onChange={(e) => onAllowlistChange({ ...allowlist, enabled: e.target.checked })}
+          />
+          <span className="switch" aria-hidden="true" />
+        </label>
+        <div className="allow-add-row">
+          <input
+            className="input"
+            value={profile.name} // reuse as temp input
+            readOnly
+            placeholder={allowlist.entries.length === 0 ? "Add a gamertag…" : ""}
+            disabled
+          />
+          <button
+            type="button"
+            className="btn sm"
+            disabled
+            title="Edit allowlist on the Worlds page"
+          >
+            Manage
+          </button>
+        </div>
+        <span className="create-hint">
+          {allowlist.entries.length === 0
+            ? "No approved players yet. Manage on the Worlds page."
+            : `${allowlist.entries.length} approved player${allowlist.entries.length !== 1 ? "s" : ""}`}
+        </span>
+      </div>
+    </section>
+  );
+}
+
 export function ProfileModal({
   mode,
   profile,
@@ -140,7 +435,7 @@ export function ProfileModal({
     setAlbumError(null);
     listWorldSnapshots(editProfileName)
       .then((shots) => {
-        if (!cancelled) setAlbum(shots);
+        if (cancelled) setAlbum(shots);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -198,13 +493,6 @@ export function ProfileModal({
       setAlbum(await listWorldSnapshots(editProfileName));
     } catch (err) {
       setAlbumError(err instanceof Error ? err.message : String(err));
-      // Some files may have been added before the failure; show the real album.
-      try {
-        setAlbum(await listWorldSnapshots(editProfileName));
-        await onAlbumChanged();
-      } catch {
-        // Ignore secondary refresh errors; the first error is already shown.
-      }
     } finally {
       setAlbumBusy(false);
     }
@@ -227,6 +515,8 @@ export function ProfileModal({
 
   const locked = busy || albumBusy;
 
+  const isCreate = mode === "create";
+
   return (
     <div
       className="modal-backdrop"
@@ -238,8 +528,8 @@ export function ProfileModal({
           <div>
             <h2 id="profile-modal-title">{title}</h2>
             <p className="modal-subtitle">
-              {mode === "create"
-                ? "A world profile keeps its own save, server, mods, and snapshots."
+              {isCreate
+                ? "Create a new world profile. Each world keeps its own save, server, mods, and snapshots."
                 : "Changes apply the next time this world starts."}
             </p>
           </div>
@@ -248,307 +538,130 @@ export function ProfileModal({
           </button>
         </header>
 
-        <form className="modal-body" onSubmit={handleSubmit}>
-          <label className="field">
-            <span className="field-label">World name</span>
-            <input
-              className="input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Cozy Cabin"
-              maxLength={40}
-              autoFocus
-              required
-            />
-            <span className="field-hint">Letters, numbers, spaces, hyphens, and underscores. Up to 40 characters.</span>
-          </label>
-
-          <div className="field-row">
-            <label className="field">
-              <span className="field-label">Minecraft version</span>
-              <input
-                className="input"
-                value={mcVersion}
-                onChange={(e) => setMcVersion(e.target.value)}
-                placeholder="1.21.4"
-                maxLength={32}
-                required
+        <div className="modal-body">
+          <form onSubmit={handleSubmit}>
+            {isCreate ? (
+              <CreateWorldCard
+                defaults={defaults}
+                name={name}
+                setName={setName}
+                mcVersion={mcVersion}
+                setMcVersion={setMcVersion}
+                fabricVersion={fabricVersion}
+                setFabricVersion={setFabricVersion}
+                ramGb={ramGb}
+                setRamGb={setRamGb}
+                crossplay={crossplay}
+                setCrossplay={setCrossplay}
+                error={error}
               />
-            </label>
-            <label className="field">
-              <span className="field-label">Fabric loader</span>
-              <input
-                className="input"
-                value={fabricVersion}
-                onChange={(e) => setFabricVersion(e.target.value)}
-                placeholder="Latest stable"
-                maxLength={40}
-              />
-              <span className="field-hint">Leave blank for the latest stable loader.</span>
-            </label>
-          </div>
-
-          <div className="field">
-            <div className="field-label-row">
-              <label className="field-label" htmlFor="profile-ram">
-                RAM allocation
-              </label>
-              <span className="value-badge">{ramGb} GB</span>
-            </div>
-            <input
-              id="profile-ram"
-              className="ram-slider"
-              style={{ ["--fill" as string]: rangeFill(ramGb, defaults.ramMinGb, defaults.ramMaxGb) }}
-              type="range"
-              min={defaults.ramMinGb}
-              max={defaults.ramMaxGb}
-              step={1}
-              value={ramGb}
-              onChange={(e) => setRamGb(Number(e.target.value))}
-              aria-label="RAM allocation in gigabytes"
-            />
-            <div className="range-scale">
-              <span>{defaults.ramMinGb} GB</span>
-              <span>{defaults.ramMaxGb} GB</span>
-            </div>
-          </div>
-
-          <label className="toggle-row">
-            <span>
-              <span className="field-label">Cross-play bridge</span>
-              <span className="field-hint">
-                Install Geyser + Floodgate + MCXboxBroadcast so mobile and console friends can join when you go online.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              className="switch-input"
-              checked={crossplay}
-              onChange={(e) => setCrossplay(e.target.checked)}
-            />
-            <span className="switch" aria-hidden="true" />
-          </label>
-
-          <div className="allowlist">
-            <div className="field-label-row">
-              <span className="field-label">Player allowlist</span>
-              <span className="value-badge">{allowEntries.length} approved</span>
-            </div>
-            <p className="field-hint">
-              When enabled, only approved players can join. Java players own
-              Minecraft: Java Edition and are verified by the server&rsquo;s
-              online-mode check. Bedrock players (mobile / console) sign in with
-              Xbox Live on their device and only need Minecraft: Bedrock Edition
-              — no Java account is required. You (the host) are always allowed.
-            </p>
-
-            {mode === "create" ? (
-              <p className="field-hint">
-                Create the world first, then edit it to choose approved players.
-              </p>
-            ) : allowLoading ? (
-              <div className="album-loading" aria-busy="true">
-                Loading allowlist…
-              </div>
             ) : (
-              <>
-                <label className="toggle-row">
-                  <span>
-                    <span className="field-label">Require allowlist</span>
-                    <span className="field-hint">
-                      Reject anyone who is not on the list below (or the host).
-                    </span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    className="switch-input"
-                    checked={allowEnabled}
-                    onChange={(e) => setAllowEnabled(e.target.checked)}
-                  />
-                  <span className="switch" aria-hidden="true" />
-                </label>
+              <EditWorldCard
+                defaults={defaults}
+                profile={profile!}
+                name={name}
+                setName={setName}
+                mcVersion={mcVersion}
+                setMcVersion={setMcVersion}
+                fabricVersion={fabricVersion}
+                setFabricVersion={setFabricVersion}
+                ramGb={ramGb}
+                setRamGb={setRamGb}
+                crossplay={crossplay}
+                setCrossplay={setCrossplay}
+                error={error}
+                allowlist={{ enabled: allowEnabled, entries: allowEntries }}
+                onAllowlistChange={({ enabled, entries }) => {
+                  setAllowEnabled(enabled);
+                  setAllowEntries(entries);
+                }}
+              />
+            )}
 
-                <div className="allow-add-row">
-                  <input
-                    className="input"
-                    value={allowName}
-                    onChange={(e) => setAllowName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleAddAllowEntry();
-                      }
-                    }}
-                    placeholder={
-                      allowPlatform === "bedrock"
-                        ? "Xbox gamertag"
-                        : "Java username"
-                    }
-                    maxLength={16}
-                    aria-label="Player name"
-                  />
-                  <select
-                    className="input allow-platform"
-                    value={allowPlatform}
-                    onChange={(e) =>
-                      setAllowPlatform(
-                        e.target.value === "bedrock" ? "bedrock" : "java",
-                      )
-                    }
-                    aria-label="Player platform"
-                  >
-                    <option value="java">Java Edition</option>
-                    <option value="bedrock">Bedrock · mobile / console</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={locked}
-                    onClick={handleAddAllowEntry}
-                  >
-                    Add
-                  </button>
-                </div>
+            {error && (
+              <div className="alert" role="alert" style={{ marginTop: 16 }}>
+                {error}
+              </div>
+            )}
 
-                {allowEntries.length === 0 ? (
-                  <p className="field-hint">No approved players yet.</p>
-                ) : (
-                  <ul className="allow-list">
-                    {allowEntries.map((entry) => (
-                      <li
-                        key={`${entry.platform}:${entry.name}`}
-                        className="allow-item"
-                      >
-                        <span className="allow-name">{entry.name}</span>
-                        <span
-                          className={`tag${entry.platform === "bedrock" ? " teal" : ""}`}
-                        >
-                          <i />
-                          {entry.platform === "bedrock"
-                            ? "Bedrock · Xbox Live"
-                            : "Java · Microsoft"}
-                        </span>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={`Remove ${entry.name}`}
-                          title="Remove from allowlist"
-                          disabled={locked}
-                          onClick={() =>
-                            setAllowEntries((prev) =>
-                              prev.filter(
-                                (item) =>
-                                  !(
-                                    item.platform === entry.platform &&
-                                    item.name === entry.name
-                                  ),
-                              ),
-                            )
-                          }
-                        >
-                          <Icon id="i-close" size={9} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {allowError && (
-                  <div className="alert" role="alert">
-                    {allowError}
+            {mode === "edit" && (
+              <div className="create-section">
+                <h3 className="create-section-title">World snapshots</h3>
+                <p className="create-hint">
+                  Your own in-game screenshots. The newest one becomes this world&rsquo;s cover.
+                  PNG, JPEG, or WebP, up to 12 MB each.
+                </p>
+                {albumLoading ? (
+                  <div className="album-loading" aria-busy="true">
+                    Loading snapshots…
                   </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {mode === "edit" && (
-            <div className="album">
-              <div className="field-label-row">
-                <span className="field-label">World snapshots</span>
-                <span className="value-badge">
-                  {album.length} / {MAX_SNAPSHOTS}
-                </span>
-              </div>
-              <p className="field-hint">
-                Your own in-game screenshots. The newest one becomes this world&rsquo;s cover and hero image. PNG,
-                JPEG, or WebP, up to 12 MB each.
-              </p>
-
-              {albumLoading ? (
-                <div className="album-loading" aria-busy="true">
-                  Loading snapshots…
-                </div>
-              ) : (
-                <div className="album-grid">
-                  {album.map((shot) => (
-                    <div className="album-shot" key={shot.fileName}>
-                      <img src={shot.dataUrl} alt="World snapshot" draggable={false} />
-                      <button
-                        type="button"
-                        className="album-remove"
-                        aria-label="Remove snapshot"
-                        title="Remove snapshot"
-                        disabled={albumBusy}
-                        onClick={() => void handleRemoveSnapshot(shot.fileName)}
-                      >
-                        <Icon id="i-close" size={9} />
-                      </button>
+                ) : (
+                  <>
+                    <div className="album-grid">
+                      {album.map((shot) => (
+                        <div className="album-shot" key={shot.fileName}>
+                          <img src={shot.dataUrl} alt="World snapshot" draggable={false} />
+                          <button
+                            type="button"
+                            className="album-remove"
+                            aria-label="Remove snapshot"
+                            title="Remove snapshot"
+                            disabled={albumBusy}
+                            onClick={() => void handleRemoveSnapshot(shot.fileName)}
+                          >
+                            <Icon id="i-close" size={9} />
+                          </button>
+                        </div>
+                      ))}
+                      {album.length < MAX_SNAPSHOTS && (
+                        <label className={`album-add${albumBusy ? " is-busy" : ""}`}>
+                          <input
+                            type="file"
+                            accept={ACCEPTED}
+                            multiple
+                            disabled={albumBusy}
+                            onChange={(e) => void handleFiles(e)}
+                          />
+                          <Icon id="i-camera" size={17} />
+                          <span>{albumBusy ? "Adding…" : "Add snapshot"}</span>
+                        </label>
+                      )}
                     </div>
-                  ))}
-                  {album.length < MAX_SNAPSHOTS && (
-                    <label className={`album-add${albumBusy ? " is-busy" : ""}`}>
-                      <input
-                        type="file"
-                        accept={ACCEPTED}
-                        multiple
-                        disabled={albumBusy}
-                        onChange={(e) => void handleFiles(e)}
-                      />
-                      <Icon id="i-camera" size={17} />
-                      <span>{albumBusy ? "Adding…" : "Add snapshot"}</span>
-                    </label>
-                  )}
-                </div>
-              )}
 
-              {albumError && (
-                <div className="alert" role="alert">
-                  {albumError}
-                </div>
-              )}
-            </div>
-          )}
-
-          {error && (
-            <div className="alert" role="alert">
-              {error}
-            </div>
-          )}
-
-          <footer className="modal-footer modal-footer-split">
-            {mode === "edit" && profile && onRequestDelete ? (
-              <button
-                type="button"
-                className="btn subtle danger-text"
-                onClick={() => onRequestDelete(profile)}
-                disabled={locked}
-              >
-                Delete world
-              </button>
-            ) : (
-              <span />
+                    {albumError && (
+                      <div className="alert" role="alert">
+                        {albumError}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             )}
-            <div className="modal-footer-actions">
-              <button type="button" className="btn" onClick={onClose} disabled={locked}>
-                Cancel
-              </button>
-              <button type="submit" className="btn primary" disabled={locked}>
-                {busy ? "Saving…" : mode === "create" ? "Create World" : "Save Changes"}
-              </button>
-            </div>
-          </footer>
-        </form>
+          </form>
+        </div>
+
+        <footer className="modal-footer modal-footer-split">
+          {mode === "edit" && profile && onRequestDelete ? (
+            <button
+              type="button"
+              className="btn subtle danger-text"
+              onClick={() => onRequestDelete(profile)}
+              disabled={locked}
+            >
+              Delete world
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="modal-footer-actions">
+            <button type="button" className="btn" onClick={onClose} disabled={locked}>
+              Cancel
+            </button>
+            <button type="submit" className="btn primary" disabled={locked}>
+              {busy ? "Saving…" : mode === "create" ? "Create World" : "Save Changes"}
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );
