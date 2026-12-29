@@ -905,6 +905,9 @@ async fn minecraft_login(
         .await
         .map_err(|_| AuthError::Network("Could not reach Minecraft services. Check your internet connection and try again."))?;
     if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        eprintln!("[brisk] Minecraft login failed: status={}, body={}", status, body);
         return Err(AuthError::Protocol(
             "Minecraft services rejected the Xbox Live sign-in. Please try again.",
         ));
