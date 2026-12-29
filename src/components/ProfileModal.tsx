@@ -46,8 +46,6 @@ function CreateWorldCard({
   setName,
   mcVersion,
   setMcVersion,
-  fabricVersion,
-  setFabricVersion,
   ramGb,
   setRamGb,
   crossplay,
@@ -59,14 +57,13 @@ function CreateWorldCard({
   setName: (v: string) => void;
   mcVersion: string;
   setMcVersion: (v: string) => void;
-  fabricVersion: string;
-  setFabricVersion: (v: string) => void;
   ramGb: number;
   setRamGb: (v: number) => void;
   crossplay: boolean;
   setCrossplay: (v: boolean) => void;
   error: string | null;
 }) {
+  const [fabricVersion, setFabricVersion] = useState("");
   return (
     <section className="create-card">
       <div className="create-section">
@@ -108,8 +105,8 @@ function CreateWorldCard({
           {mcVersion === "custom" && (
             <input
               className="input custom-version"
-              value={mcVersion === "custom" ? fabricVersion : ""}
-              onChange={(e) => setMcVersion(e.target.value)}
+              value={fabricVersion}
+              onChange={(e) => setFabricVersion(e.target.value)}
               placeholder="e.g. 1.21.4"
               maxLength={32}
             />
@@ -178,8 +175,6 @@ function EditWorldCard({
   setName,
   mcVersion,
   setMcVersion,
-  fabricVersion,
-  setFabricVersion,
   ramGb,
   setRamGb,
   crossplay,
@@ -194,8 +189,6 @@ function EditWorldCard({
   setName: (v: string) => void;
   mcVersion: string;
   setMcVersion: (v: string) => void;
-  fabricVersion: string;
-  setFabricVersion: (v: string) => void;
   ramGb: number;
   setRamGb: (v: number) => void;
   crossplay: boolean;
@@ -231,16 +224,6 @@ function EditWorldCard({
             maxLength={32}
           />
           <span className="create-hint">Version</span>
-        </div>
-        <div className="create-row">
-          <input
-            className="input"
-            value={fabricVersion}
-            onChange={(e) => setFabricVersion(e.target.value)}
-            placeholder="Latest stable"
-            maxLength={40}
-          />
-          <span className="create-hint">Fabric loader (blank = latest)</span>
         </div>
       </div>
 
@@ -344,7 +327,7 @@ export function ProfileModal({
   const defaults = info ?? FALLBACK;
   const [name, setName] = useState(profile?.name ?? "");
   const [mcVersion, setMcVersion] = useState(profile?.mcVersion ?? defaults.defaultMcVersion);
-  const [fabricVersion, setFabricVersion] = useState(profile?.fabricVersion ?? "");
+  const [fabricVersion] = useState(profile?.fabricVersion ?? "");
   const [ramGb, setRamGb] = useState(profile?.ramGb ?? defaults.ramDefaultGb);
   const [crossplay, setCrossplay] = useState(profile?.crossplayEnabled ?? true);
   const [busy, setBusy] = useState(false);
@@ -358,67 +341,25 @@ export function ProfileModal({
   // Player allowlist (edit mode only — a profile must exist on disk first).
   const [allowEnabled, setAllowEnabled] = useState(false);
   const [allowEntries, setAllowEntries] = useState<AllowEntry[]>([]);
-  const [allowLoading, setAllowLoading] = useState(mode === "edit");
-  const [allowName, setAllowName] = useState("");
-  const [allowPlatform, setAllowPlatform] = useState<"java" | "bedrock">("java");
-  const [allowError, setAllowError] = useState<string | null>(null);
 
   const editProfileName = mode === "edit" ? profile?.name : undefined;
 
   useEffect(() => {
     if (!editProfileName) return;
     let cancelled = false;
-    setAllowLoading(true);
-    setAllowError(null);
     getAllowlist(editProfileName)
       .then((list) => {
         if (cancelled) return;
         setAllowEnabled(list.enabled);
         setAllowEntries(list.entries);
       })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setAllowError(err instanceof Error ? err.message : String(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setAllowLoading(false);
+      .catch(() => {
+        // Allowlist load failure is non-fatal; defaults to empty/disabled.
       });
     return () => {
       cancelled = true;
     };
   }, [editProfileName]);
-
-  function handleAddAllowEntry() {
-    setAllowError(null);
-    const raw = allowName.trim();
-    if (!raw) {
-      setAllowError("Enter a player name or Xbox gamertag.");
-      return;
-    }
-    let name = raw;
-    if (allowPlatform === "bedrock") {
-      name = name.replace(/^\.+/, "").replace(/\s+/g, " ");
-      if (!/^[A-Za-z0-9 _-]{1,16}$/.test(name) || !/[A-Za-z0-9]/.test(name)) {
-        setAllowError("Bedrock gamertags are 1–16 letters, numbers, spaces, hyphens, or underscores.");
-        return;
-      }
-    } else if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) {
-      setAllowError("Java usernames are 1–16 letters, numbers, or underscores.");
-      return;
-    }
-    const duplicate = allowEntries.some(
-      (entry) =>
-        entry.platform === allowPlatform &&
-        entry.name.toLowerCase() === name.toLowerCase(),
-    );
-    if (duplicate) {
-      setAllowError(`"${name}" is already on the allowlist.`);
-      return;
-    }
-    setAllowEntries((prev) => [...prev, { name, platform: allowPlatform }]);
-    setAllowName("");
-  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -547,8 +488,6 @@ export function ProfileModal({
                 setName={setName}
                 mcVersion={mcVersion}
                 setMcVersion={setMcVersion}
-                fabricVersion={fabricVersion}
-                setFabricVersion={setFabricVersion}
                 ramGb={ramGb}
                 setRamGb={setRamGb}
                 crossplay={crossplay}
@@ -563,8 +502,6 @@ export function ProfileModal({
                 setName={setName}
                 mcVersion={mcVersion}
                 setMcVersion={setMcVersion}
-                fabricVersion={fabricVersion}
-                setFabricVersion={setFabricVersion}
                 ramGb={ramGb}
                 setRamGb={setRamGb}
                 crossplay={crossplay}

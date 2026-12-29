@@ -302,9 +302,7 @@ const LOOPBACK_PORT: u16 = 17737;
 /// Bind an ephemeral loopback port and prepare the PKCE authorization URL.
 pub async fn begin_sign_in(client_id: &str) -> Result<PendingSignIn, AuthError> {
     let listener = TcpListener::bind(("127.0.0.1", LOOPBACK_PORT)).await.map_err(|_| {
-        AuthError::Network(format!(
-            "Could not open local sign-in port {LOOPBACK_PORT}. Check your firewall and try again."
-        ))
+        AuthError::Network("Could not open local sign-in port 17737. Check your firewall and try again.")
     })?;
     // Microsoft's loopback exception accepts `http://localhost` for any port
     // on IPv4 loopback; the listener below captures the /callback path and
